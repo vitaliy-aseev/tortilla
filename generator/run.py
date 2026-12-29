@@ -329,14 +329,20 @@ def tmdb_match(title, year):
             continue
         names = [it.get("title") or "", it.get("name") or "",
                  it.get("original_title") or "", it.get("original_name") or ""]
+        q = title.strip().lower()
         low = [x.lower() for x in names if x]
-        if not any(q in x for x in low):
+        # rutor name is LONG (title + year + quality + flags): candidate TMDB name
+        # must be INSIDE the rutor name, not the reverse (direction matters).
+        if not any(x in q for x in low):
             continue
+        # year in rutor name, if present, must match TMDB year (precision)
+        ny = re.search(r"(19|20)\d{2}", title)
         y = (it.get("release_date") or it.get("first_air_date") or "")[:4]
-        if year and y and year != y:
+        if ny and y and ny.group(0) != y:
             continue
+        # candidate's original/ru title must also appear in the rutor name
         orig = (it.get("original_title") or it.get("original_name") or "").lower()
-        if q and orig and q not in orig and names[0].lower() != orig:
+        if orig and orig not in q and names[0].lower() not in q and names[1].lower() not in q:
             continue
         media = it.get("media_type")
         detail = tmdb_get("/%s/%d" % (media, it["id"]), {})
