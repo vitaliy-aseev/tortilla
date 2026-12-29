@@ -312,6 +312,9 @@ def tmdb_get(path, params):
         return None
 
 _TMDB_401_LOGGED = False
+_TMDB_DEBUG = os.environ.get("TMDB_DEBUG", "0") == "1"
+_TMDB_CALLS = 0
+_TMDB_ACCEPTED = 0
 
 def clean_name(title):
     """Strip trailing '(YEAR)', ' | flags' block and trailing quality tokens
@@ -363,9 +366,12 @@ def tmdb_match(title, media_hint=""):
         return _TMDB_CACHE[key] or None
     year = year_from_name(title)
     accept = None
+    global _TMDB_CALLS, _TMDB_ACCEPTED, _TMDB_DEBUG_LEFT
+    debug_left = globals().setdefault("_TMDB_DEBUG_LEFT", 20)
     for cand in candidates_from_name(title):
         if not cand:
             continue
+        _TMDB_CALLS += 1
         res = None
         if media_hint == "movie":
             res = tmdb_get("/search/movie", {"query": cand[:200]})
@@ -373,6 +379,11 @@ def tmdb_match(title, media_hint=""):
             res = tmdb_get("/search/tv", {"query": cand[:200]})
         else:
             res = tmdb_get("/search/multi", {"query": cand[:200]})
+        if _TMDB_DEBUG and debug_left > 0:
+            sys.stderr.write("tmdb dbg: name=%r cand=%r hits=%d\n" % (
+                title[:50], cand[:60], len(res.get("results", [])) if res else 0))
+            globals()["_TMDB_DEBUG_LEFT"] = debug_left - 1
+            debug_left -= 1
         if not res or not res.get("results"):
             continue
         for it in res.get("results", []):
@@ -397,6 +408,11 @@ def tmdb_match(title, media_hint=""):
                       "vote_average": it.get("vote_average") or 0, "vote_count": it.get("vote_count") or 0,
                       "release_date": (it.get("release_date") or it.get("first_air_date") or ""),
                       "countries": countries}
+            _TMDB_ACCEPTED += 1
+            if _TMDB_DEBUG and debug_left > 0:
+                sys.stderr.write("tmdb dbg: ACCEPT id=%d media=%s countries=%s\n" % (it["id"], media, ",".join(countries)))
+                globals()["_TMDB_DEBUG_LEFT"] = debug_left - 1
+                debug_left -= 1
             break
         if accept:
             break
@@ -518,6 +534,8 @@ def main():
             failed.append(feed)
         print("wrote %s (%d items)" % (path, n))
     sys.stderr.write("tmdb: matched %d/%d rows total\n" % (tmdb_hits, tmdb_rows))
+    sys.stderr.write("tmdb: calls=%d accepted=%d debug_left=%d\n" % (
+        _TMDB_CALLS, _TMDB_ACCEPTED, globals().get("_TMDB_DEBUG_LEFT", 0)))
 
     if not args.dry_run:
         save_cache(_TMDB_CACHE)
