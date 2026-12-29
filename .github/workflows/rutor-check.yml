@@ -25,20 +25,25 @@ jobs:
             "https://rutor.is/rss.php?category" \
             "https://rutor.info/browse/" \
             "https://rutor.info/browse/0" \
+            "https://rutor.info/browse/films" \
+            "https://rutor.info/browse/serials" \
+            "https://rutor.info/browse/mult" \
+            "https://rutor.info/browse/anime" \
             "https://rutor.info/categories" \
             "https://nnmclub.to/" \
-            "https://nnmclub.to/forum" \
-            "https://nnmclub.to/torrent" \
-            "https://nnmclub.to/rss" \
+            "https://nnmclub.to/forum/rssp.xml" \
+            "https://nnmclub.to/rssp.xml" \
+            "https://nnmclub.to/forum/tracker.php" \
+            "https://nnmclub.to/forum/viewtopic.php?t=1" \
             "https://rutracker.org/" \
             "https://rutracker.org/forum/rss" \
             "https://kinozal.tv/" \
-            "https://kinozal.tv/rss" \
             "https://www.aniliberty.top/" \
-            "https://aniliberty.top/releases" \
-            "https://aniliberty.top/rss" \
-            "https://aniliberty.top/rss.xml" \
-            "https://api.anilibria.top/v1/releases?limit=1" \
+            "https://aniliberty.top/api/v1/releases?limit=1" \
+            "https://aniliberty.top/api/v2/releases?limit=1" \
+            "https://aniliberty.top/api/releases?limit=1" \
+            "https://aniliberty.top/v1/releases?limit=1" \
+            "https://cdn.anilibria.top/" \
             "https://jac.red/"
           do
             code=$(curl -s -o /dev/null -w "%{http_code} %{content_type} %{time_appconnect}" --max-time 20 -A "$UA" "$u" 2>/dev/null || echo "000 - -")
@@ -47,13 +52,13 @@ jobs:
           echo "--- body samples (format identification) ---" >> probe.txt || true
           for spec in \
             "https://rutor.info/browse/|1024" \
-            "https://nnmclub.to/|3072" \
-            "https://nnmclub.to/forum|256" \
-            "https://rutracker.org/|512" \
-            "https://www.aniliberty.top/|4096" \
-            "https://aniliberty.top/releases|256" \
-            "https://aniliberty.top/rss|256" \
-            "https://api.anilibria.top/v1/releases?limit=1|256"
+            "https://nnmclub.to/|6144" \
+            "https://nnmclub.to/forum/rssp.xml|1024" \
+            "https://nnmclub.to/forum/tracker.php|1024" \
+            "https://nnmclub.to/forum/viewtopic.php?t=1|512" \
+            "https://www.aniliberty.top/|8192" \
+            "https://aniliberty.top/api/v2/releases?limit=1|512" \
+            "https://cdn.anilibria.top/|256"
           do
             u="${spec%%|*}"; n="${spec##*|}"
             echo "== $u ($n bytes)" >> probe.txt || true
