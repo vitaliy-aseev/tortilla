@@ -177,7 +177,7 @@ def rutor_rows(html):
             "magnet": magnet.group(1).strip() if magnet else "",
             "link": "/torrent/%s/%s" % (rid.group(1), slug.group(1) if slug else ""),
             "quality": quality_of(name.group(1)), "voice": voice_of(name.group(1)),
-            "btih": btih_of(magnet.group(1)) if magnet else "",
+            "btih": btih_of(magnet.group(1)) if magnet else "", "source": "Rutor",
         })
     return out
 
@@ -187,7 +187,7 @@ def rutor_rss_ids(category_id):
     body = fetch_text("%s/rss.php?category=%s" % (RUTOR_BASE, category_id), "utf-8")
     if not body:
         return out
-    for item in re.findall(r"<item>([\s\S]*?)</item>", body):
+    for item in re.findall(r"<item\b[^>]*>([\s\S]*?)</item>", body):
         title = re.search(r"<title>([^<]+)</title>", item)
         link = re.search(r"torrent/(\d+)", item) or re.search(r"/torrent/(\d+)", item) or re.search(r"id=(\d+)", item)
         pub = re.search(r"<pubDate>([^<]+)</pubDate>", item)
@@ -315,7 +315,7 @@ class NnmclubSource:
         if not body:
             return []
         out = []
-        for item in re.findall(r"<item>([\s\S]*?)</item>", body):
+        for item in re.findall(r"<item\b[^>]*>([\s\S]*?)</item>", body):
             title = re.search(r"<title>([^<]+)</title>", item)
             dl = re.search(r"download\.php\?id=(\d+)", item)
             vt = re.search(r"viewtopic\.php\?t=(\d+)", item)
