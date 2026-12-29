@@ -1,105 +1,108 @@
 # tortilla
 
 Свой генератор каталога раздач (замена `releases.yourok.ru`) — вне NumHome,
-вне YouROK-инфраструктуры. Делает ровно то, что читает клиент: 4 фида
-(`movies_id`, `tv_id`, `cartoons_id`, `cartoons_tv_id`) в формате **один-в-один**
-с живым фидом. Никаких «dual-key» — второй набор полей (title/createTime/sid/pir/
-trackerName/url/voices/seasons) это формат поиска torrs.ru, его ленты не читают.
+вне YouROK-инфраструктуры. Формат фида **один-в-один** с живым
+(`movies_id.json` / `tv_id` / `cartoons_id` / `cartoons_tv_id` — 4 фида, которые
+читает клиент; `4k_id`/`anime_id`/`legends_id` клиент не читает, генерируются
+как опциональные). Никаких «dual-key»: второй набор полей (title/createTime/
+sid/pir/trackerName/url/voices/seasons) — это формат поиска torrs.ru, ленты его
+не читают. `quality`/`voice` опускаются, когда в имени нет сегмента (как в
+живом фиде). `countries` — из TMDB detail (не из search/multi — там их нет;
+проверено), `id` = TMDB id, `release_date` = `dd.MM.yyyy` (не ISO), `upload`/
+`download` — строки. Первый прогон TMDB ~6k запросов (search + detail для
+production_countries), 25–40 мин (оценка из ревью); кэш по id в `actions/cache`,
+не в истории.
 
-## Что проверено, на чём построено
+## Источники (проверено с GH-раннера 29.12, probe1-4 — НЕ с этой RU-сети)
 
-- Схема — из живого `movies_id.json` (скачан 29.12.2026): ключи item/torrent,
-  типы (`id` — TMDB id, не rutor id; `upload`/`download` — строки; `release_date`
-  — `dd.MM.yyyy`, не ISO; `countries` — список ISO из production_countries).
-- Парсер листинга rutor — по реальному HTML снапшота wayback (24.12.2026):
-  строка таблицы даёт дату, имя, размер, сиды/личи и magnet (`xt=urn:btih:`,
-  `dn=rutor.info`, `tr=udp://opentor.net:6969` + `tr=http://retracker.local/announce`)
-  **без** захода на `/torrent/<id>/<slug>`. Демо: `id=1120372`, btih извлечён,
-  ключи сгенерированного item vs живого фида — DIFF пустой.
-- `quality`/`voice` в живом фиде иногда отсутствуют → при отсутствии сегмента
-  в имени ключ опускается (не дефолт 200/300).
-- `countries` НЕ приходит из `search/multi` (проверено: там только `genre_ids`
-  и `origin_country` у tv) → `/movie|tv/{id}` detail. Первый прогон ~×2 запросов
-  (≈6000), 25–40 мин (оценка из ревью, не «13–20 минут»). Кэш по id, в историю
-  не попадает (`actions/cache`, файл gitignored).
-- rutor: `rutor.info → 193.46.255.29`, `rutor.org → 188.114.96.1`,
-  `rutor.is → 193.46.255.26` (DNS на 8.8.8.8, 29.12). С нашей сети HTTPS
-  таймаутится (сетевой блок, не смерть домена — NXDOMAIN-заявление снято).
-  **Единственный непроверенный факт: видит ли раннер rutor. Это шаг 1 ниже.**
+| Источник | Статус с раннера | Формат | Роль в run.py |
+|---|---|---|---|
+| rutor.info / rutor.is | **200** (0.3с), rss.php?category 200 rss+xml, /browse/<slug> 200 utf-8 | HTML-листинг (проверенный парсер, btih из строки) + RSS | **первичный, полные поля** (name/date/size/upload/download/magnet/link) |
+| nnmclub.to | **200** (58мс), cp1251 phpBB; /forum/rssp.xml 200 cp1251 RSS (title+t=+pubDate); tracker.php 200; viewtopic 200 | RSS индекс + viewtopic (формат detail не снят) | v1: RSS-индекс (title/id/date), magnet/size/sid пусты до снятия формата viewtopic (NNMCLUB_DETAIL=1 пишет первый body в out/nnmclub-sample.html и берёт btih если найдётся) |
+| aniliberty.top | vitrina 200, но Nuxt SPA-оболочка (списка в серверном HTML нет), /api /api/v2 /anime 404, api.anilibria.top NXDOMAIN, cdn 403 | API-хост неизвестен | **выключен по умолчанию** (ANILIBERTY_API env opt-in, форма старого API {items:[{names,torrents:[url]}]}); аниме-секцию клиент не читает — не блокер |
+| rutracker.org | 301 + /forum/rss **403 «Just a moment»** (CF challenge) + логин | — | исключён (не жизнеспособен с раннера) |
+| kinozal.tv | **000** (и NXDOMAIN отсюда) | — | мёртв, исключён |
+| torlook.info | 000 | — | мёртв, исключён |
 
-## Шаг 1 — сначала workflow, потом код
-
-`.github/workflows/rutor-check.yml` (`workflow_dispatch` + schedule 07:45 UTC):
-GET-проба с раннера по `rutor.info/.org/.is` (+ `rss.php?category` — реальный
-путь генератора, не только TLS), `aniliberty.top` (витрина аниме, жива 200,
-API-хост мёртв — секция опциональна) и `jac.red` (контроль «живого»: у приложения
-200 без Referer, голому curl 403). Результат — артефакт `rutor-probe`, читать в
-Actions. Один ручной прогон закрывает вопрос доступности rutor из GH-раннера.
+Секции rutor (все 200 с раннера): `films` (movies), `serials` (tv), `mult`
+(cartoons), `cartoons` (cartoons_tv — какая из mult/cartoons = «Мультфильмы» vs
+«Мультсериалы» НЕ сверено, обе отдают «Все раздачи»; сверка по содержимому на
+первом прогоне), `anime`, `4k` (да, /browse/4k существует — 4K не только
+фильтр по имени). Переопределение: `RUTOR_SLUG_<FEED>`. `legends` — не рубрика
+rutor (кураторский список оператора) — собственного правила нет, опциональный
+пустой фид.
 
 ## Сборка и запуск
 
 ```
-pip install -r requirements.txt          # requests, beautifulsoup4
-TMDB_KEY=... RUTOR_BASE=https://rutor.info python generator/run.py --dry-run
-TMDB_KEY=... python generator/run.py                  # 4 фида -> out/*.json
-TMDB_KEY=... python generator/run.py --feed optional  # 4k/anime/legends (клиент их не читает)
+pip install -r requirements.txt          # requests
+RUTOR_BASE=https://rutor.info TMDB_KEY=... python generator/run.py --dry-run
+TMDB_KEY=... python generator/run.py                  # 4 фида (+3 опц.) -> out/
+SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --feed optional
 ```
 
-- `--dry-run`: парсинг без TMDB и без записи (`id=0`, `countries=[]`).
-- `--limit N`: кап строк на фид (smoke-тест; 0 = все).
-- Без `TMDB_KEY` фид валиден по форме, но `id=0` и `countries=[]` — фильтр
-  «Новинки» (`countries:["RU"]`) не матчится. Ключ нужен для пользы, не для формы.
-- `RUTOR_RSS` — переопределение RSS-URL (пока все 4 фида читают общий
-  `/rss.php?category` — см. todo #1).
-
-## Политика «не удалять прошлый JSON при сбое» (workflow-уровень, не скрипт)
-
-run.py пишет в `out/` и возвращает 0 только если все 4 фида непустые. Workflow
-генератора (будет добавлен после шага 1): `git checkout catalog && git push --force`
-**только при exit 0 и непустых файлах**. Сбой → коммита нет, вчерашний каталог
-на CF Pages жив. История `catalog` не растёт (force-push), `tmdb-cache` —
-`actions/cache`, не коммит. Репозиторий не раздувается (лимит Pages ~1 ГБ не
-трогаем: в истории только код, не JSON).
+- `--dry-run`: без TMDB/записи (`id=0`, `countries=[]`).
+- `--limit N`: кап строк на фид (smoke).
+- Без `TMDB_KEY` форма валидна, но `id=0` и `countries=[]` — фильтр «Новинки»
+  (`countries:["RU"]`) не матчится. Ключ нужен для пользы, не для формы.
+- Фолбэк «не удалять прошлый JSON»: exit 0 только если 4 обязательных фида
+  непустые (любой источник); workflow пушит `catalog` force-push только при
+  exit 0 и непустых файлах. Сбой → коммита нет, вчерашний каталог жив.
+- RSS nnmclub: сначала `/forum/rssd.xml` («NNM-Club torrents» из head
+  tracker.php — 200 НЕ проверено, проверялось rssp.xml), фолбэк rssp.xml
+  (портал: новости+топики; в выдаче есть новости, не только раздачи —
+  шум, отфильтровать после снятия формата). `NNMCLUB_BASE` env.
+- Dead-список захардкожен в коде/README, не опрашивается.
 
 ## Хостинг и деньги (0 ₽, по ревью)
 
-- Код: приватный репозиторий tortilla (DMCA-поверхность: скрейпер не наружу).
-- JSON: **Cloudflare Pages free** (приватный репо ок; GH Pages бесплатный только
-  для публичного — оговорка из ревью принята; приватный Pages = платный план).
-- Расписание: GH Actions schedule (дрейф 15–30 мин — не важно) + workflow_dispatch.
-- TMDB: свой ключ (бесплатный, 40 req/10с; первый прогон 25–40 мин, инкремент —
-  секунды-минуты; 1200 мин/мес из 2000 при 40-мин прогоне — влезает без запаса
-  на ретраи первого дня).
+- Код: приватный репо tortilla (DMCA-поверхность: скрейпер не наружу).
+- JSON: **Cloudflare Pages free** (приватный репо ок; GH Pages бесплатный
+  только для публичного — оговорка из ревью принята; приватный Pages = платный
+  план). Catalog force-push в ветку `catalog` (история не растёт), `tmdb-cache`
+  — `actions/cache`, не коммит.
+- Расписание: GH Actions schedule (дрейф 15–30 мин — не важно) + dispatch.
+- TMDB: свой ключ, 40 req/10с.
+- NumHome URL-константа `ReleasesFeed` зашита в клиенте — после переезда
+  поменять на CF Pages домен (правка num-launcher, не tortilla). Клиент сейчас
+  запрашивает фиды на каждый reloadAll (старт/<60с) — нужен кэш 24ч +
+  conditional GET (Pages отдаёт ETag/Last-Modified), иначе свой хост положишь
+  стартами.
 
 ## Независимость (точная формулировка ревью)
 
-Маршрут снимает **YouROK** (releases.yourok.ru, torrs.ru, jac.red, imagetmdb.com,
-чужой TMDB-ключ). Добавляет **GitHub + TMDB** (свои). **Rutor остаётся** —
-источник фактов, убрать нельзя, не сменив источник данных; Jackett-свой
-(индексер Rutor, docker, 0 ₽, Oracle Always Free при желании) — владелец слоя,
-но данные те же зеркала. Публичные трекерные домены (rutracker/kinozal/nnmclub)
-сегодня отсюда недоступны, живость не подтверждена — не «мертвы», не источник.
+Снимает YouROK (releases.yourok.ru, torrs.ru, jac.red, imagetmdb.com, чужой
+TMDB-ключ). Добавляет GitHub + TMDB (свои). Rutor остаётся источником фактов —
+убрать нельзя, не сменив источник данных (rutracker/kinozal мертвы с раннера,
+torlook мёртв; Jackett-свой — владелец слоя, но данные те же зеркала). Публичные
+трекерные домены сегодня недостижимы отсюда (NXDOMAIN отсюда — не показатель;
+с раннера: rutracker 403 CF, kinozal 000) — единственный живой публичный вход
+для каталога = rutor.info/.is (проверено 200 с раннера).
 
 ## Ограничения и todo
 
-1. **Категории rutor не сверены.** Снапшот показал только общий `/rss.php?category`
-   (без значения). Какой rss-путь/browse = movies/tv/cartoons/cartoons_tv —
-   проверить по живому зеркалу после шага 1 (артефакт + один GET), поправить
-   `RUTOR_RSS`/FEEDS. До сверки каждый фид читает общий RSS (аппроксимация).
-2. **rutor с раннера не проверен** — это делает rutor-check.yml (отсюда нельзя:
-   сетевой таймаут). Единственный непроверенный факт схемы.
-3. anime API: `api.anilibria.top` NXDOMAIN, витрина `www.aniliberty.top` 200 —
-   куда переехал API, не искал; секция опциональна, не блокирует.
-4. `4k`/`legends` — не рубрики rutor (в меню: Главная/Топ/Категории/Всё/Поиск…):
-   4K = фильтр по имени (uhd/2160p/4k, уже в `quality_of`), «Легенды» = кураторский
-   список оператора — своего правила нет, держать за флагом.
-5. gzip v2: сейчас plain JSON (ReleasesFeed умеет оба, проверяет gzip-сигнатуру);
-   gzip добавить после проверки на ТВ (у оригинала 108КБ→45КБ).
-6. `voice_of` карта намеренно минимальная (D→300, SUB→1): коды из иконок клиента
-   `assets/ico/<code>.png`, расширить после сверки иконок, не по догадке.
-7. Клиент: константа URL в `ReleasesFeed` зашита — после переезда поменять на
-   CF Pages домен; кэш 24ч + conditional GET (Pages отдаёт ETag/Last-Modified),
-   иначе reloadAll (старт/<60с) сам положит свой хост.
-8. Строгий TMDB-матч включён (имя+год+original_title/original_name, иначе пропуск
-   обогащения — чужой id отравляет vote/genre/countries). `origin_country` из
-   search/multi — только хинт, не countries.
+1. **Сверка секций rutor**: mult vs cartoons (обе «Все раздачи» — содержимое
+   какой = Мультфильмы/Мультсериалы; по counts на первом прогоне). Остальное
+   (films/serials/anime/4k) подтверждено 200.
+2. **nnmclub**: /forum/rssd.xml (torrents RSS) 200 не проверено (проверено
+   rssp.xml); формат viewtopic (magnet/size/sid) не снят → magnet пуст в v1;
+   снять: NNMCLUB_DETAIL=1 на первом прогоне (out/nnmclub-sample.html) или
+   probe5. Формат: cp1251→utf-8 (декод в fetch_text стоит).
+3. **anime**: API-хост aniliberty неизвестен (SPA, 404 на /api*, NXDOMAIN на
+   api.anilibria.top). Опционально; клиент не читает anime_id. Решения: снять
+   bundle-ссылку из SPA (root 64KB вместо 16KB — скрипт-src после @layer CSS),
+   Jackett-индексер anilibria, или операторский anime_id.json как фолбэк
+   (зависимость — против цели, только осознанно).
+4. rutor rss.php?category = все категории вперемешку (не секции) + title чистый
+   (без префикса категории — в отличие от nnmclub rssp). Парсер остаётся на
+   HTML /browse/<slug>; RSS — только дешёвый источник id/изменений.
+5. Генератор-workflow (daily → out/ → force-push catalog при exit 0) — не
+   добавлен; после ответа rutor-check (закрыт: раннер видит rutor — probe1-4).
+   TMDB_KEY — repo Settings → Secrets → Actions (не мне). CF Pages — твой CF.
+6. gzip v2: сейчас plain JSON (ReleasesFeed умеет оба, проверяет сигнатуру);
+   gzip после проверки на ТВ.
+7. voice_of карта намеренно минимальная (D→300, SUB→1): коды из иконок
+   клиента assets/ico/<code>.png, не по догадке.
+8. TMDB strict-матч включён (имя+год+original_title/original_name, иначе пропуск
+   обогащения — чужой id отравляет vote/genre/countries); `origin_country` —
+   только хинт, не countries.

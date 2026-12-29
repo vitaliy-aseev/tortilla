@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""tortilla generator: rutor listing -> releases/<feed>_id.json
+"""tortilla generator: multi-source listing -> releases/<feed>_id.json
 
 Schema is ONE-TO-ONE with the live feed (movies_id.json / tv_id.json /
 cartoons_id.json / cartoons_tv_id.json) as read by NumHome's ReleasesFeed:
@@ -10,33 +10,43 @@ cartoons_id.json / cartoons_tv_id.json) as read by NumHome's ReleasesFeed:
   torrent[]: name, date, magnet, size, upload, download, source, link,
              quality (optional), voice (optional)
 
-There is NO second key set (torrs.ru search shape title/createTime/sid/pir/
-trackerName/url/voices/seasons is a different API — the app's search, not the
-feed). quality/voice are OMITTED when the name carries no quality/voice segment
-(the live feed does the same).
+No second key set (title/createTime/sid/pir/trackerName/url/voices/seasons is
+the torrs.ru SEARCH API shape, not the feed). quality/voice are OMITTED when
+the name carries no quality/voice segment (the live feed does the same).
 
-Known-live facts this skeleton is built on (wayback snapshot 2026-12-24 of
-rutor.info root listing + the live movies_id.json):
-  * listing rows carry everything: date, full name, size, seeders/leechers
-    ("Пиры"), and the magnet href with xt=urn:btih: + dn=rutor.info +
-    tr=udp://opentor.net:6969 + tr=http://retracker.local/announce — detail
-    pages (/torrent/<id>/<slug>) are NOT needed;
-  * item.id is the TMDB id (e.g. 1457866), NOT the rutor torrent id;
-  * release_date in the feed is "dd.MM.yyyy", NOT TMDB ISO;
-  * countries comes from TMDB /movie|tv/{id} production_countries (search/multi
-    does NOT return it — verified). TMDB_KEY is required for a useful feed:
-    without it id=0 and countries=[] (shape valid, "Новинки" RU-filter matches
-    nothing).
+Sources (verified from the GH runner 29.12.2026, probe1-4, NOT from the RU net):
+  rutor.info/.is  LIVE: root 200 (0.3s), rss.php?category 200 rss+xml (real
+                  release titles), /browse/<slug> 200 html utf-8 for
+                  films/serials/mult/cartoons/anime/4k. Primary source, full
+                  fields (name/date/size/upload/download/magnet/link) from the
+                  listing row itself (magnet href carries btih+dn+2xtr).
+  nnmclub.to      LIVE: root 200 (58ms) cp1251 phpBB portal, /forum/rssp.xml 200
+                  (cp1251 RSS, title+t= id+pubDate), tracker.php 200, real
+                  viewtopic 200. Torrent RSS candidate /forum/rssd.xml seen in
+                  tracker head (NOT probed yet). v1: RSS index (title+id+date)
+                  only; magnet/size/sid come from viewtopic (format uncaptured
+                  -> NNMCLUB_DETAIL=1 captures first body to out/nnmclub-sample
+                  and fills magnet if a btih is found; default off: index-only
+                  entries with magnet "" until the format is verified).
+  aniliberty.top  vitrina 200 but Nuxt SPA shell (no server list in 16KB head);
+                  /api /api/v2 /api/v2/anime /anime -> 404; api.anilibria.top
+                  NXDOMAIN from runner; cdn.anilibria.top 403. API host unknown
+                  -> source DISABLED by default (ANILIBERTY_API env opt-in).
+  rutracker.org   301 root + /forum/rss 403 "Just a moment" (CF challenge) from
+                  runner + login-gated -> NOT VIABLE, excluded.
+  kinozal.tv      000 from runner (and NXDOMAIN from here) -> dead, excluded.
+  torlook.info    000 from runner -> dead, excluded.
+  4k / anime / legends feeds: client does not read them (anime_tv_id.json was
+                  404 on the operator side too). Generated as empty-allowed
+                  optional feeds; 4k comes from rutor /browse/4k (200), anime
+                  from AnilibertySource when enabled, legends has no rutor
+                  section (operator-curated -> no own rule).
 
-Step 1 of the plan (rutor reachability FROM THE RUNNER, not from the RU
-network) lives in .github/workflows/rutor-check.yml — run it before trusting
-this script's fetch stage.
-
-Category mapping (rss.php?category value / browse path per section) is the one
-piece NOT verified from the snapshot — the main-page RSS link was
-/rss.php?category with no value (all-categories feed). Until the live mirror
-confirms per-section URLs, every feed reads the all-categories RSS and the
-section is assigned by feed name (approximation, documented in README todo #1).
+rutor section slugs (runner 200): films, serials, mult, cartoons, anime, 4k.
+Ambiguity: /browse/mult vs /browse/cartoons (both 200 "Все раздачи" title) —
+which is "Мультфильмы" vs "Мультсериалы" is unverified (counts/content check
+on first real run). cartoons_tv currently maps to 'cartoons', movies to
+'films', tv to 'serials'. Env override: RUTOR_SLUG_<FEED> per feed.
 """
 
 import argparse
@@ -53,23 +63,28 @@ except ImportError:
     sys.exit("requests missing: pip install -r requirements.txt")
 
 RUTOR_BASE = os.environ.get("RUTOR_BASE", "https://rutor.info").rstrip("/")
+NNMCLUB_BASE = os.environ.get("NNMCLUB_BASE", "https://nnmclub.to").rstrip("/")
 TMDB_KEY = os.environ.get("TMDB_KEY", "")
+ANILIBERTY_API = os.environ.get("ANILIBERTY_API", "")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
-CACHE_FILE = "tmdb-cache.json"      # gitignored; kept by actions/cache, not history
+CACHE_FILE = "tmdb-cache.json"
 OUT_DIR = "out"
 
-# feed -> (media_type, optional-flag). 4 feeds NumHome reads + 3 it does not.
 FEEDS = {
-    "movies":        {"media_type": "movie", "optional": False},
-    "tv":            {"media_type": "tv",    "optional": False},
-    "cartoons":      {"media_type": "movie", "optional": False},
-    "cartoons_tv":   {"media_type": "tv",    "optional": False},
-    "4k":            {"media_type": "movie", "optional": True},
-    "anime":         {"media_type": "tv",    "optional": True},
-    "legends":       {"media_type": "movie", "optional": True},
+    "movies": {"media_type": "movie", "slug": "films", "optional": False},
+    "tv": {"media_type": "tv", "slug": "serials", "optional": False},
+    "cartoons": {"media_type": "movie", "slug": "mult", "optional": False},
+    "cartoons_tv": {"media_type": "tv", "slug": "cartoons", "optional": False},
+    "4k": {"media_type": "movie", "slug": "4k", "optional": True},
+    "anime": {"media_type": "tv", "slug": "anime", "optional": True},
+    "legends": {"media_type": "movie", "slug": None, "optional": True},
 }
 
-# ---- rutor listing parser (proven on wayback snapshot 2026-12-24 root HTML) --
+SOURCE_WEIGHT = {"Rutor": 10, "NNMClub": 5, "AniLiberty": 3}
+DEAD_SOURCES = ["Rutracker (403 CF challenge from runner + login)", "Kinozal (000 from runner)", "Torlook (000 from runner)"]
+
+# ---- rutor (proven on wayback snapshot 2026-12-24 root HTML; runner /browse/
+#      is the same jquery-1.4 table markup, utf-8) ---------------------------
 
 MONTHS = {"янв": "01", "фев": "02", "мар": "03", "апр": "04", "май": "05",
           "июн": "06", "июл": "07", "авг": "08", "сен": "09", "окт": "10",
@@ -81,11 +96,24 @@ def norm_date(raw):
     if not m:
         return ""
     d, mon, y = m.groups()
-    mon = MONTHS.get(mon.lower(), "01")
-    return f"{int(d):02d}.{mon}.20{y}"
+    return "%02d.%s.20%s" % (int(d), MONTHS.get(mon.lower(), "01"), y)
+
+def norm_rss_date(raw):
+    """'Thu, 31 Dec 2026 07:41:27 +0300' -> '31.12.2026'."""
+    try:
+        dt = datetime.strptime(raw.strip(), "%a, %d %b %Y %H:%M:%S %z")
+        return dt.strftime("%d.%m.%Y")
+    except Exception:
+        return ""
+
+def btih_of(magnet):
+    m = re.search(r"xt=urn:btih:([0-9a-f]{40})", magnet)
+    return m.group(1).lower() if m else ""
 
 def quality_of(name):
-    """Return feed quality code or None (omit). Order matters: 4K/DV before SDR."""
+    """Return feed quality code or None (omit). Order: 4K/DV before SDR/1080."""
+    if not name:
+        return None
     n = name.lower()
     uhd = "uhd" in n or "2160p" in n or "4k" in n
     if "bdremux" in n or "bd-remux" in n or "remux" in n:
@@ -109,9 +137,11 @@ def quality_of(name):
     return None
 
 def voice_of(name):
-    """Return feed voice code or None (omit). Map is intentionally minimal:
-    only what was verified in live feed names (D -> 300 дубляж). Codes come from
-    the client's assets/ico/<code>.png set — extend after checking the icons."""
+    """Return feed voice code or None (omit). Minimal map (D->300 dubbing,
+    SUB->1); codes live in client assets/ico/<code>.png — extend after icon
+    check, not by guessing."""
+    if not name:
+        return None
     n = name.lower()
     if re.search(r"(?:^|\|)\s*d\b", n) or "дубляж" in n or "dubbing" in n:
         return 300
@@ -119,12 +149,20 @@ def voice_of(name):
         return 1
     return None
 
-def btih_of(magnet):
-    m = re.search(r"xt=urn:btih:([0-9a-f]{40})", magnet)
-    return m.group(1).lower() if m else ""
+def slugify(s):
+    return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
 
-def parse_rows(html):
-    """Listing rows -> list of dict(name/date/size/magnet/link/upload/download)."""
+def fetch_text(url, enc="utf-8", timeout=30):
+    try:
+        r = requests.get(url, headers={"User-Agent": UA}, timeout=timeout)
+        if enc:
+            r.encoding = enc
+        return r.text if r.ok else ""
+    except Exception:
+        return ""
+
+def rutor_rows(html):
+    """Listing rows -> torrent dicts (rutor table markup, proven on real HTML)."""
     h = html.replace("&nbsp;", " ").replace("&amp;", "&")
     rows = re.findall(r'<tr class="(?:gai|tum)">([\s\S]+?)</tr>', h)
     out = []
@@ -141,18 +179,116 @@ def parse_rows(html):
         pir = re.search(r"(\d+)", red.group(1)) if red else None
         if not (rid and name):
             continue
+        magnet = magnet.group(1).strip() if magnet else ""
+        if not magnet:
+            continue  # rutor rows always carry magnet; defensive
         out.append({
-            "name": name.group(1).strip(),
+            "source": "Rutor", "name": name.group(1).strip(),
             "date": norm_date(date.group(1) if date else ""),
             "size": (size.group(1).strip() if size else ""),
-            "magnet": magnet.group(1).strip() if magnet else
-                      ("magnet:?xt=urn:btih:" + btih_of("") + "&dn=rutor.info"
-                       "&tr=udp://opentor.net:6969&tr=http://retracker.local/announce"),
-            "link": "/torrent/%s/%s" % (rid.group(1), slug.group(1) if slug else ""),
             "upload": (sid.group(1) if sid else "0"),
             "download": (pir.group(1) if pir else "0"),
+            "magnet": magnet, "link": "/torrent/%s/%s" % (rid.group(1), slug.group(1) if slug else ""),
+            "quality": quality_of(name.group(1)), "voice": voice_of(name.group(1)),
+            "btih": btih_of(magnet),
         })
     return out
+
+class RutorSource:
+    name = "Rutor"
+    weight = SOURCE_WEIGHT["Rutor"]
+    enabled = os.environ.get("SOURCE_RUTOR", "1") != "0"
+
+    def listing_url(self, feed):
+        slug = os.environ.get("RUTOR_SLUG_" + feed.upper(), FEEDS[feed]["slug"])
+        if not slug:
+            return None
+        return "%s/browse/%s" % (RUTOR_BASE, slug)
+
+    def fetch(self, feed):
+        url = self.listing_url(feed)
+        if not url or not self.enabled:
+            return []
+        html = fetch_text(url, "utf-8")
+        return rutor_rows(html) if html else []
+
+class NnmclubSource:
+    name = "NNMClub"
+    weight = SOURCE_WEIGHT["NNMClub"]
+    enabled = os.environ.get("SOURCE_NNMCLUB", "1") != "0"
+    detail = os.environ.get("NNMCLUB_DETAIL", "0") == "1"
+
+    def listing_url(self, feed):
+        return "%s/forum/rssd.xml" % NNMCLUB_BASE  # torrents RSS (tracker head link; rssp.xml = portal news fallback)
+
+    def fetch(self, feed):
+        if not self.enabled:
+            return []
+        body = fetch_text(self.listing_url(feed), "cp1251") or fetch_text("%s/forum/rssp.xml" % NNMCLUB_BASE, "cp1251")
+        if not body:
+            return []
+        out = []
+        for item in re.findall(r"<item>([\s\S]*?)</item>", body):
+            title = re.search(r"<title>([\s\S]*?)</title>", item)
+            link = re.search(r"<link>([^<]+viewtopic\.php\?t=(\d+))</link>", item) or re.search(r"viewtopic\.php\?t=(\d+)", item)
+            pub = re.search(r"<pubDate>([^<]+)</pubDate>", item)
+            tid = link.group(2) if link and link.lastindex >= 2 else (link.group(1) if link else "")
+            t = {
+                "source": "NNMClub", "name": (title.group(1).strip() if title else ""),
+                "date": norm_rss_date(pub.group(1) if pub else ""),
+                "size": "", "upload": "0", "download": "0",
+                "magnet": "", "link": "/forum/viewtopic.php?t=%s" % tid if tid else "",
+                "quality": None, "voice": None, "btih": "",
+            }
+            if self.detail and tid:
+                detail = fetch_text("%s/forum/viewtopic.php?t=%s" % (NNMCLUB_BASE, tid), "cp1251")
+                if detail:
+                    if not os.path.exists(OUT_DIR):
+                        os.makedirs(OUT_DIR)
+                    sample = os.path.join(OUT_DIR, "nnmclub-sample.html")
+                    if not os.path.exists(sample):
+                        open(sample, "w", encoding="utf-8").write(detail)
+                    mag = re.search(r'href="(magnet:[^"]+)"', detail)
+                    if mag:
+                        t["magnet"] = mag.group(1).strip()
+                        t["btih"] = btih_of(t["magnet"])
+            out.append(t)
+        return out
+
+class AnilibertySource:
+    name = "AniLiberty"
+    weight = SOURCE_WEIGHT["AniLiberty"]
+    enabled = bool(ANILIBERTY_API)
+
+    def listing_url(self, feed):
+        return ANILIBERTY_API if self.enabled else None
+
+    def fetch(self, feed):
+        if not self.enabled:
+            return []
+        body = fetch_text(ANILIBERTY_API, "utf-8")
+        if not body:
+            return []
+        try:
+            data = json.loads(body)
+        except Exception:
+            return []
+        items = data.get("items") if isinstance(data, dict) else (data if isinstance(data, list) else [])
+        out = []
+        for it in items[:500]:
+            names = it.get("names") or []
+            title = (names[0] if names else it.get("title") or it.get("name") or "")
+            if not title:
+                continue
+            tors = it.get("torrents") or []
+            magnet = tors[0].get("url") if tors and isinstance(tors[0], dict) else ""
+            t = {"source": "AniLiberty", "name": title, "date": "", "size": "", "upload": "0",
+                 "download": "0", "magnet": magnet, "link": "", "quality": None, "voice": None,
+                 "btih": btih_of(magnet)}
+            out.append(t)
+        return out
+
+SOURCES = [RutorSource(), NnmclubSource(), AnilibertySource()]
 
 # ---- TMDB enrichment (strict match; countries via DETAIL, not search/multi) --
 
@@ -163,7 +299,7 @@ def tmdb_get(path, params):
         r = requests.get("https://api.themoviedb.org/3" + path,
                          params={**params, "api_key": TMDB_KEY, "language": "ru"},
                          headers={"User-Agent": UA}, timeout=20)
-        time.sleep(0.3)  # 40 req/10s free limit; detail doubles the calls
+        time.sleep(0.3)  # 40 req/10s free limit; detail doubles the calls (~6k first run)
         if r.status_code == 429:
             time.sleep(2)
             return None
@@ -171,10 +307,11 @@ def tmdb_get(path, params):
     except Exception:
         return None
 
-def tmdb_match(title, year, media_hint):
+def tmdb_match(title, year):
     """Strict: ru title contains query AND year matches AND original matches.
-    Returns (tmdb_id, media_type, genre_ids, vote_average, vote_count,
-    release_date_iso, countries_iso) or None. countries need a detail call."""
+    Returns dict(id, media_type, genre_ids, vote_average, vote_count,
+    release_date, countries) or None. countries need a detail call
+    (search/multi does NOT return production_countries — verified)."""
     if not TMDB_KEY or not title:
         return None
     q = title.strip().lower()
@@ -192,22 +329,16 @@ def tmdb_match(title, year, media_hint):
         y = (it.get("release_date") or it.get("first_air_date") or "")[:4]
         if year and y and year != y:
             continue
-        # original cross-check: query must appear in original too, or title==orig
         orig = (it.get("original_title") or it.get("original_name") or "").lower()
         if q and orig and q not in orig and names[0].lower() != orig:
             continue
         media = it.get("media_type")
         detail = tmdb_get("/%s/%d" % (media, it["id"]), {})
         countries = [c["iso_3166_1"] for c in (detail or {}).get("production_countries", [])]
-        return {
-            "id": it["id"],
-            "media_type": media,
-            "genre_ids": it.get("genre_ids") or [],
-            "vote_average": it.get("vote_average") or 0,
-            "vote_count": it.get("vote_count") or 0,
-            "release_date": (it.get("release_date") or it.get("first_air_date") or ""),
-            "countries": countries,
-        }
+        return {"id": it["id"], "media_type": media, "genre_ids": it.get("genre_ids") or [],
+                "vote_average": it.get("vote_average") or 0, "vote_count": it.get("vote_count") or 0,
+                "release_date": (it.get("release_date") or it.get("first_air_date") or ""),
+                "countries": countries}
     return None
 
 def load_cache():
@@ -224,106 +355,117 @@ def save_cache(cache):
     except Exception:
         pass
 
-# ---- feed assembly -----------------------------------------------------------
+# ---- assembly ----------------------------------------------------------------
 
-def build_item(row, tmdb, feed_media):
-    item = {
-        "id": (tmdb or {}).get("id", 0),
-        "media_type": (tmdb or {}).get("media_type", feed_media),
-        "torrent": [{
-            "name": row["name"], "date": row["date"], "magnet": row["magnet"],
-            "size": row["size"], "upload": row["upload"], "download": row["download"],
-            "source": "Rutor", "link": row["link"],
-        }],
-        "genre_ids": (tmdb or {}).get("genre_ids", []),
-        "vote_average": (tmdb or {}).get("vote_average", 0),
-        "vote_count": (tmdb or {}).get("vote_count", 0),
-        "countries": (tmdb or {}).get("countries", []),
-        "release_date": "",
-    }
+def build_item(tmdb, torrents, feed_media):
+    item = {"id": (tmdb or {}).get("id", 0), "media_type": (tmdb or {}).get("media_type", feed_media),
+            "torrent": [], "genre_ids": (tmdb or {}).get("genre_ids", []),
+            "vote_average": (tmdb or {}).get("vote_average", 0),
+            "vote_count": (tmdb or {}).get("vote_count", 0),
+            "countries": (tmdb or {}).get("countries", []), "release_date": ""}
     if tmdb and tmdb.get("release_date"):
-        # feed format dd.MM.yyyy (verified), TMDB gives ISO yyyy-MM-dd
-        iso = tmdb["release_date"]
         try:
-            item["release_date"] = datetime.strptime(iso, "%Y-%m-%d").strftime("%d.%m.%Y")
+            item["release_date"] = datetime.strptime(tmdb["release_date"], "%Y-%m-%d").strftime("%d.%m.%Y")
         except ValueError:
-            item["release_date"] = iso
-    q = quality_of(row["name"])
-    v = voice_of(row["name"])
-    if q is not None:
-        item["torrent"][0]["quality"] = q
-    if v is not None:
-        item["torrent"][0]["voice"] = v
+            item["release_date"] = tmdb["release_date"]
+    for t in torrents:
+        row = {"name": t["name"], "date": t["date"], "magnet": t["magnet"], "size": t["size"],
+               "upload": t["upload"], "download": t["download"], "source": t["source"], "link": t["link"]}
+        if t.get("quality") is not None:
+            row["quality"] = t["quality"]
+        if t.get("voice") is not None:
+            row["voice"] = t["voice"]
+        item["torrent"].append(row)
     return item
 
-def fetch_rss(url):
-    try:
-        r = requests.get(url, headers={"User-Agent": UA}, timeout=30)
-        r.encoding = "utf-8"
-        return r.text if r.ok else ""
-    except Exception:
-        return ""
+def dedup_torrents(raws):
+    """btih dedup, keep highest weight first; btih-less keep by name+size key."""
+    seen, out = set(), []
+    for t in sorted(raws, key=lambda x: -SOURCE_WEIGHT.get(x.get("source"), 0)):
+        key = t.get("btih") or (slugify(t.get("name")) + "|" + slugify(t.get("size")))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(t)
+    return out
 
-def write_feed(feed, items):
-    os.makedirs(OUT_DIR, exist_ok=True)
-    now = datetime.utcnow()
-    payload = {
-        "date": now.strftime("%d.%m.%Y"),
-        "time": now.strftime("%H:%M:%S"),
-        "items": items,
-    }
-    path = os.path.join(OUT_DIR, "%s_id.json" % feed)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False)
-    return path, len(items)
+def group_key(t, tmdb):
+    if tmdb and tmdb.get("id"):
+        return "tmdb:%s" % tmdb["id"]
+    return "name:%s" % slugify(t.get("name") or "")
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--feed", default="all",
-                    choices=["all"] + list(FEEDS) + ["optional"])
-    ap.add_argument("--dry-run", action="store_true",
-                    help="parse only: no TMDB, no files written (id=0, countries=[])")
-    ap.add_argument("--limit", type=int, default=0,
-                    help="cap rows per feed (0 = all); speeds the smoke test")
+    ap.add_argument("--feed", default="all", choices=["all"] + list(FEEDS) + ["optional"])
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--limit", type=int, default=0)
     args = ap.parse_args()
 
     cache = {} if args.dry_run else load_cache()
-    produced, failed = [], []
-    rss_url = os.environ.get("RUTOR_RSS", "%s/rss.php?category" % RUTOR_BASE)
-
     feeds = list(FEEDS)
     if args.feed == "optional":
         feeds = [f for f in FEEDS if FEEDS[f]["optional"]]
     elif args.feed != "all":
         feeds = [args.feed] if args.feed in FEEDS else []
 
-    html = fetch_rss(rss_url) if feeds else ""
-    if not html and feeds:
-        sys.stderr.write("rutor rss unreachable: %s (run rutor-check.yml from the runner first)\n" % rss_url)
-        return 2
-    rows = parse_rows(html)[: (args.limit or None)]
-
+    # collect: feed -> raw torrent dicts from all enabled sources
+    collected = {f: [] for f in feeds}
     for feed in feeds:
-        media = FEEDS[feed]["media_type"]
-        items = []
-        for row in rows:
-            key = "tmdb:%s" % row["name"]
+        for src in SOURCES:
+            try:
+                rows = src.fetch(feed)
+            except Exception as e:
+                sys.stderr.write("%s fetch %s failed: %s\n" % (src.name, feed, e))
+                rows = []
+            if rows:
+                collected[feed].extend(rows)
+        sys.stderr.write("feed %s: %d raw rows (sources: %s)\n" % (
+            feed, len(collected[feed]), ",".join(sorted({r.get("source") for r in collected[feed]}))))
+
+    # enrich + dedup + group
+    produced, failed = [], []
+    for feed in feeds:
+        rows = collected[feed][: (args.limit or None)]
+        groups = {}
+        for t in rows:
+            key = "tmdb:%s" % t["name"]
             tmdb = cache.get(key)
             if tmdb is None and not args.dry_run:
-                tmdb = tmdb_match(row["name"], "", media) or False
+                tmdb = tmdb_match(t["name"], "") or False
                 cache[key] = tmdb
-            items.append(build_item(row, tmdb if tmdb else None, media))
+            tmdb = tmdb if tmdb else None
+            gk = group_key(t, tmdb)
+            groups.setdefault(gk, {"tmdb": tmdb, "torrents": []})
+            groups[gk]["torrents"].append(t)
+        items = []
+        for gk, g in groups.items():
+            torrents = dedup_torrents(g["torrents"])
+            if not torrents:
+                continue
+            items.append(build_item(g["tmdb"], torrents, FEEDS[feed]["media_type"]))
             if args.limit and len(items) >= args.limit:
                 break
         path, n = write_feed(feed, items)
         produced.append((path, n))
+        if n == 0 and not FEEDS[feed]["optional"]:
+            failed.append(feed)
         print("wrote %s (%d items)" % (path, n))
 
     if not args.dry_run:
         save_cache(cache)
     if failed:
+        sys.stderr.write("feeds empty (no-push guard): %s\n" % ", ".join(failed))
         return 1
     return 0
+
+def write_feed(feed, items):
+    os.makedirs(OUT_DIR, exist_ok=True)
+    now = datetime.utcnow()
+    payload = {"date": now.strftime("%d.%m.%Y"), "time": now.strftime("%H:%M:%S"), "items": items}
+    path = os.path.join(OUT_DIR, "%s_id.json" % feed)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False)
+    return path, len(items)
 
 if __name__ == "__main__":
     sys.exit(main())
