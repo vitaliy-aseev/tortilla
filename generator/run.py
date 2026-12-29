@@ -400,22 +400,36 @@ def tmdb_match(title, media_hint=""):
             if not any(x in q for x in low) and not any(x in cand.lower() for x in low):
                 continue
             y = (it.get("release_date") or it.get("first_air_date") or "")[:4]
-            if year and y and year != y:
-                continue  # precision: year in rutor name must match TMDB
-            detail = tmdb_get("/%s/%d" % (media, it["id"]), {})
-            countries = [c["iso_3166_1"] for c in (detail or {}).get("production_countries", [])]
-            accept = {"id": it["id"], "media_type": media, "genre_ids": it.get("genre_ids") or [],
-                      "vote_average": it.get("vote_average") or 0, "vote_count": it.get("vote_count") or 0,
-                      "release_date": (it.get("release_date") or it.get("first_air_date") or ""),
-                      "countries": countries}
+            if year and y and year == y:
+                # exact year match: take immediately (precision)
+                detail = tmdb_get("/%s/%d" % (media, it["id"]), {})
+                countries = [c["iso_3166_1"] for c in (detail or {}).get("production_countries", [])]
+                accept = {"id": it["id"], "media_type": media, "genre_ids": it.get("genre_ids") or [],
+                          "vote_average": it.get("vote_average") or 0, "vote_count": it.get("vote_count") or 0,
+                          "release_date": (it.get("release_date") or it.get("first_air_date") or ""),
+                          "countries": countries}
+                _TMDB_ACCEPTED += 1
+                if _TMDB_DEBUG and debug_left > 0:
+                    sys.stderr.write("tmdb dbg: ACCEPT id=%d media=%s countries=%s\n" % (it["id"], media, ",".join(countries)))
+                    globals()["_TMDB_DEBUG_LEFT"] = debug_left - 1
+                    debug_left -= 1
+                break
+            if best_name is None:
+                detail = tmdb_get("/%s/%d" % (media, it["id"]), {})
+                countries = [c["iso_3166_1"] for c in (detail or {}).get("production_countries", [])]
+                best_name = {"id": it["id"], "media_type": media, "genre_ids": it.get("genre_ids") or [],
+                             "vote_average": it.get("vote_average") or 0, "vote_count": it.get("vote_count") or 0,
+                             "release_date": (it.get("release_date") or it.get("first_air_date") or ""),
+                             "countries": countries}
+        if accept is None and best_name is not None:
+            # no year-exact hit: fall back to first strong name match (rutor year
+            # vs TMDB release year often differ: RU release year vs premiere year)
+            accept = best_name
             _TMDB_ACCEPTED += 1
             if _TMDB_DEBUG and debug_left > 0:
-                sys.stderr.write("tmdb dbg: ACCEPT id=%d media=%s countries=%s\n" % (it["id"], media, ",".join(countries)))
+                sys.stderr.write("tmdb dbg: ACCEPT-NOYEAR id=%d media=%s countries=%s\n" % (accept["id"], accept["media_type"], ",".join(accept["countries"])))
                 globals()["_TMDB_DEBUG_LEFT"] = debug_left - 1
                 debug_left -= 1
-            break
-        if accept:
-            break
     _TMDB_CACHE[key] = accept or False
     return accept or None
 
