@@ -37,7 +37,7 @@ rutor (кураторский список оператора) — собств�
 ```
 pip install -r requirements.txt          # requests
 RUTOR_BASE=https://rutor.info TMDB_KEY=... python generator/run.py --dry-run
-TMDB_KEY=... python generator/run.py                  # 4 фида (+3 опц.) -> out/
+TMDB_KEY=... (или TMDB — код читает оба имени) python generator/run.py   # 4 фида (+3 опц.) -> out/
 SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --feed optional
 ```
 
@@ -62,7 +62,13 @@ SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --fe
   план). Catalog force-push в ветку `catalog` (история не растёт), `tmdb-cache`
   — `actions/cache`, не коммит.
 - Расписание: GH Actions schedule (дрейф 15–30 мин — не важно) + dispatch.
-- TMDB: свой ключ, 40 req/10с.
+- TMDB: свой ключ, 40 req/10с. Секрет Actions называется **TMDB** (код принимает и
+  TMDB_KEY, и TMDB — fallback). Строка v3 (32 hex), не v4-JWT — в `?api_key=` на
+  /3/* (search/multi + movie|tv detail для countries); v4-токен на /3/* даёт 401.
+  Значение в Actions Secrets (не в коде/коммитах; PAT без Secrets-пермишена не
+  видит — 403 — это нормально). Дым-проверка ключа: первый прогон на раннере —
+  в логе `tmdb_match` id>0 и countries непустые (RU-фильтр работает), при v4-JWT
+  или обёртке — `detail tmdb failed: 401` (перегенерить v3 на странице API).
 - NumHome URL-константа `ReleasesFeed` зашита в клиенте — после переезда
   поменять на CF Pages домен (правка num-launcher, не tortilla). Клиент сейчас
   запрашивает фиды на каждый reloadAll (старт/<60с) — нужен кэш 24ч +

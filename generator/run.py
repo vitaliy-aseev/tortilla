@@ -64,7 +64,7 @@ except ImportError:
 
 RUTOR_BASE = os.environ.get("RUTOR_BASE", "https://rutor.info").rstrip("/")
 NNMCLUB_BASE = os.environ.get("NNMCLUB_BASE", "https://nnmclub.to").rstrip("/")
-TMDB_KEY = os.environ.get("TMDB_KEY", "")
+TMDB_KEY = os.environ.get("TMDB_KEY") or os.environ.get("TMDB") or ""
 ANILIBERTY_API = os.environ.get("ANILIBERTY_API", "")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
 CACHE_FILE = "tmdb-cache.json"
