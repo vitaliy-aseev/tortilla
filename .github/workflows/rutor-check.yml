@@ -15,7 +15,6 @@ jobs:
     steps:
       - name: Probe data sources from the runner (NOT from the local RU network)
         run: |
-          set -o pipefail
           UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
           printf 'sources-check %s\n' "$(date -u +%FT%TZ)" > probe.txt
           printf 'URL -> HTTP content-type appconnect\n' >> probe.txt
@@ -37,10 +36,10 @@ jobs:
             "https://jac.red/" \
             "https://torlook.info/"
           do
-            code=$(curl -s -o /dev/null -w "%{http_code} %{content_type} %{time_appconnect}" --max-time 20 -A "$UA" "$u")
-            echo "$u -> $code" | tee -a probe.txt
+            code=$(curl -s -o /dev/null -w "%{http_code} %{content_type} %{time_appconnect}" --max-time 20 -A "$UA" "$u" 2>/dev/null || echo "000 - -")
+            echo "$u -> $code" >> probe.txt || true
           done
-          echo "--- body samples (256 bytes each, format identification) ---" >> probe.txt
+          echo "--- body samples (256 bytes each, format identification) ---" >> probe.txt || true
           for u in \
             "https://rutor.info/rss.php?category" \
             "https://nnmclub.to/" \
@@ -52,10 +51,12 @@ jobs:
             "https://aniliberty.top/api/v1/releases?limit=1" \
             "https://api.aniliberty.top/v1/releases?limit=1"
           do
-            echo "== $u" >> probe.txt
-            curl -s --max-time 20 -A "$UA" "$u" | head -c 256 >> probe.txt
-            echo >> probe.txt
+            echo "== $u" >> probe.txt || true
+            curl -s --max-time 20 -A "$UA" "$u" 2>/dev/null | head -c 256 >> probe.txt || true
+            echo >> probe.txt || true
           done
+          echo "probe-done" >> probe.txt || true
+          exit 0
         shell: bash
 
       - name: Upload probe result (read it under Actions -> Artifacts)
