@@ -313,23 +313,32 @@ def tmdb_get(path, params):
 
 _TMDB_401_LOGGED = False
 
+def clean_name(title):
+    """Strip trailing '(YEAR)', ' | flags' block and trailing quality tokens
+    from a rutor full name -> clean search candidate ('VA - Chill Out Atmosphere,
+    Vol. 2 (2026) FLAC' -> 'VA - Chill Out Atmosphere, Vol. 2')."""
+    n = title.strip()
+    n = re.sub(r"\s*\(\s*(?:19|20)\d{2}\s*\)\s*$", "", n)
+    n = re.split(r"\s*\|\s*", n)[0]
+    n = re.sub(r"\s+(?:web-dl|webrip|web\-dl|bdrip|bd-remux|remux|uhd|2160p|1080p|720p|4k|flac|mp3|hdr10|dolby\s*vision|hevc|h265|x264|x265|dvd|blu-ray|brrip|hdrip|dvdrip|satrip|screener|ts|cam)\b.*$", "", n, flags=re.I)
+    return n.strip().strip("()").strip()
+
 def candidates_from_name(title):
-    """Clean search candidates from a rutor full name: RU part before ' / ',
-    EN part between ' / ' and '(YEAR)'/' | flags', the full name last."""
-    out, q = [], title.strip()
+    """Clean search candidates from a rutor full name: cleaned RU part before
+    ' / ', cleaned EN part between ' / ' and the flags, cleaned full name."""
+    out = []
+    q = title.strip()
     parts = re.split(r"\s*/\s*", q, maxsplit=1)
-    ru = parts[0].strip()
+    ru = clean_name(parts[0])
     if ru:
         out.append(ru)
     if len(parts) > 1:
-        en = parts[1]
-        en = re.split(r"\s*\(\s*(?:19|20)\d{2}\s*\)", en)[0]
-        en = re.split(r"\s*\|\s*", en)[0]
-        en = en.strip().strip("()").strip()
+        en = clean_name(parts[1])
         if en and en.lower() not in [x.lower() for x in out]:
             out.append(en)
-    if q.lower() not in [x.lower() for x in out]:
-        out.append(q)
+    full = clean_name(q)
+    if full and full.lower() not in [x.lower() for x in out]:
+        out.append(full)
     return out
 
 def year_from_name(title):
@@ -359,9 +368,9 @@ def tmdb_match(title, media_hint=""):
             continue
         res = None
         if media_hint == "movie":
-            res = tmdb_get("/search/movie", {"query": cand[:200], "year": year} if year else {"query": cand[:200]})
+            res = tmdb_get("/search/movie", {"query": cand[:200]})
         elif media_hint == "tv":
-            res = tmdb_get("/search/tv", {"query": cand[:200], "first_air_date_year": year} if year else {"query": cand[:200]})
+            res = tmdb_get("/search/tv", {"query": cand[:200]})
         else:
             res = tmdb_get("/search/multi", {"query": cand[:200]})
         if not res or not res.get("results"):
