@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Checkout main (seed: run.py + requirements)
+      - name: "Checkout main (seed: run.py + requirements)"
         uses: actions/checkout@v4
         with:
           persist-credentials: true
