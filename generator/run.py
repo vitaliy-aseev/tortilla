@@ -293,6 +293,7 @@ SOURCES = [RutorSource(), NnmclubSource(), AnilibertySource()]
 # ---- TMDB enrichment (strict match; countries via DETAIL, not search/multi) --
 
 def tmdb_get(path, params):
+    global _TMDB_401_LOGGED
     if not TMDB_KEY:
         return None
     try:
@@ -303,9 +304,14 @@ def tmdb_get(path, params):
         if r.status_code == 429:
             time.sleep(2)
             return None
+        if r.status_code == 401 and not _TMDB_401_LOGGED:
+            _TMDB_401_LOGGED = True
+            sys.stderr.write("tmdb 401: key rejected (empty/missing secret, v4-JWT, or wrapper)\n")
         return r.json() if r.ok else None
     except Exception:
         return None
+
+_TMDB_401_LOGGED = False
 
 def tmdb_match(title, year):
     """Strict: ru title contains query AND year matches AND original matches.
@@ -410,6 +416,7 @@ def main():
 
     # collect: feed -> raw torrent dicts from all enabled sources
     collected = {f: [] for f in feeds}
+    tmdb_hits, tmdb_rows = 0, 0
     for feed in feeds:
         for src in SOURCES:
             try:
@@ -433,10 +440,14 @@ def main():
             if tmdb is None and not args.dry_run:
                 tmdb = tmdb_match(t["name"], "") or False
                 cache[key] = tmdb
+            tmdb_rows += 1
+            if tmdb:
+                tmdb_hits += 1
             tmdb = tmdb if tmdb else None
             gk = group_key(t, tmdb)
             groups.setdefault(gk, {"tmdb": tmdb, "torrents": []})
             groups[gk]["torrents"].append(t)
+        sys.stderr.write("tmdb: matched %d/%d rows\n" % (tmdb_hits, tmdb_rows))
         items = []
         for gk, g in groups.items():
             torrents = dedup_torrents(g["torrents"])
