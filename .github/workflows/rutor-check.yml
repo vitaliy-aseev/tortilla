@@ -19,30 +19,24 @@ jobs:
           printf 'sources-check %s\n' "$(date -u +%FT%TZ)" > probe.txt
           printf 'URL -> HTTP content-type appconnect\n' >> probe.txt
           for u in \
-            "https://rutor.info/" \
-            "https://rutor.info/rss.php?category" \
-            "https://rutor.is/" \
-            "https://rutor.is/rss.php?category" \
-            "https://rutor.info/browse/" \
-            "https://rutor.info/browse/0" \
             "https://rutor.info/browse/films" \
             "https://rutor.info/browse/serials" \
             "https://rutor.info/browse/mult" \
             "https://rutor.info/browse/anime" \
-            "https://rutor.info/categories" \
-            "https://nnmclub.to/" \
+            "https://rutor.info/browse/4k" \
+            "https://rutor.info/browse/cartoons" \
             "https://nnmclub.to/forum/rssp.xml" \
             "https://nnmclub.to/rssp.xml" \
             "https://nnmclub.to/forum/tracker.php" \
-            "https://nnmclub.to/forum/viewtopic.php?t=1" \
+            "https://nnmclub.to/forum/viewtopic.php?t=1907294" \
             "https://rutracker.org/" \
             "https://rutracker.org/forum/rss" \
             "https://kinozal.tv/" \
             "https://www.aniliberty.top/" \
-            "https://aniliberty.top/api/v1/releases?limit=1" \
-            "https://aniliberty.top/api/v2/releases?limit=1" \
-            "https://aniliberty.top/api/releases?limit=1" \
-            "https://aniliberty.top/v1/releases?limit=1" \
+            "https://aniliberty.top/api" \
+            "https://aniliberty.top/api/v2/anime?limit=1" \
+            "https://aniliberty.top/api/anime?limit=1" \
+            "https://aniliberty.top/anime" \
             "https://cdn.anilibria.top/" \
             "https://jac.red/"
           do
@@ -51,14 +45,11 @@ jobs:
           done
           echo "--- body samples (format identification) ---" >> probe.txt || true
           for spec in \
-            "https://rutor.info/browse/|1024" \
-            "https://nnmclub.to/|6144" \
-            "https://nnmclub.to/forum/rssp.xml|1024" \
-            "https://nnmclub.to/forum/tracker.php|1024" \
-            "https://nnmclub.to/forum/viewtopic.php?t=1|512" \
-            "https://www.aniliberty.top/|8192" \
-            "https://aniliberty.top/api/v2/releases?limit=1|512" \
-            "https://cdn.anilibria.top/|256"
+            "https://rutor.info/browse/films|1536" \
+            "https://nnmclub.to/forum/rssp.xml|1536" \
+            "https://nnmclub.to/forum/tracker.php|3072" \
+            "https://nnmclub.to/forum/viewtopic.php?t=1907294|1536" \
+            "https://www.aniliberty.top/|16384"
           do
             u="${spec%%|*}"; n="${spec##*|}"
             echo "== $u ($n bytes)" >> probe.txt || true
