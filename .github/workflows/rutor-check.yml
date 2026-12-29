@@ -1,10 +1,9 @@
-name: rutor-check
+name: sources-check
 
 on:
   workflow_dispatch:
   schedule:
     # 07:45 UTC ~ 10:45 МСК, до ежедневного прогона генератора (08:00 UTC).
-    # Дрейф cron GitHub 15-30 мин — для проверки доступности не важно.
     - cron: '45 7 * * *'
 
 permissions: {}
@@ -12,33 +11,56 @@ permissions: {}
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - name: Probe data sources from the runner (NOT from the local RU network)
         run: |
           set -o pipefail
           UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
-          printf 'rutor-check %s\n' "$(date -u +%FT%TZ)" > probe.txt
+          printf 'sources-check %s\n' "$(date -u +%FT%TZ)" > probe.txt
+          printf 'URL -> HTTP content-type appconnect\n' >> probe.txt
           for u in \
             "https://rutor.info/" \
             "https://rutor.info/rss.php?category" \
-            "https://rutor.org/" \
             "https://rutor.is/" \
+            "https://rutor.is/rss.php?category" \
+            "https://nnmclub.to/" \
+            "https://nnmclub.to/rss" \
+            "https://nnmclub.to/rss.php" \
+            "https://rutracker.org/" \
+            "https://rutracker.org/forum/rss" \
+            "https://kinozal.tv/" \
+            "https://kinozal.tv/rss" \
             "https://www.aniliberty.top/" \
-            "https://jac.red/"
+            "https://aniliberty.top/api/v1/releases?limit=1" \
+            "https://api.aniliberty.top/v1/releases?limit=1" \
+            "https://jac.red/" \
+            "https://torlook.info/"
           do
-            # GET, а не HEAD: главный путь генератора — rss.php?category (GET малой длины).
-            code=$(curl -s -o /dev/null -w "%{http_code} %{time_appconnect}" --max-time 20 -A "$UA" "$u")
+            code=$(curl -s -o /dev/null -w "%{http_code} %{content_type} %{time_appconnect}" --max-time 20 -A "$UA" "$u")
             echo "$u -> $code" | tee -a probe.txt
           done
-          echo "--- rss body sample (first 400 bytes, proves the data path, not just TLS) ---" >> probe.txt
-          curl -s --max-time 20 -A "$UA" "https://rutor.info/rss.php?category" | head -c 400 >> probe.txt
-          echo >> probe.txt
+          echo "--- body samples (256 bytes each, format identification) ---" >> probe.txt
+          for u in \
+            "https://rutor.info/rss.php?category" \
+            "https://nnmclub.to/" \
+            "https://nnmclub.to/rss" \
+            "https://rutracker.org/" \
+            "https://rutracker.org/forum/rss" \
+            "https://kinozal.tv/" \
+            "https://www.aniliberty.top/" \
+            "https://aniliberty.top/api/v1/releases?limit=1" \
+            "https://api.aniliberty.top/v1/releases?limit=1"
+          do
+            echo "== $u" >> probe.txt
+            curl -s --max-time 20 -A "$UA" "$u" | head -c 256 >> probe.txt
+            echo >> probe.txt
+          done
         shell: bash
 
       - name: Upload probe result (read it under Actions -> Artifacts)
         uses: actions/upload-artifact@v4
         with:
-          name: rutor-probe
+          name: sources-probe
           path: probe.txt
           retention-days: 7
