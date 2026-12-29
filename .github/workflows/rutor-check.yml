@@ -23,36 +23,41 @@ jobs:
             "https://rutor.info/rss.php?category" \
             "https://rutor.is/" \
             "https://rutor.is/rss.php?category" \
+            "https://rutor.info/browse/" \
+            "https://rutor.info/browse/0" \
+            "https://rutor.info/categories" \
             "https://nnmclub.to/" \
+            "https://nnmclub.to/forum" \
+            "https://nnmclub.to/torrent" \
             "https://nnmclub.to/rss" \
-            "https://nnmclub.to/rss.php" \
             "https://rutracker.org/" \
             "https://rutracker.org/forum/rss" \
             "https://kinozal.tv/" \
             "https://kinozal.tv/rss" \
             "https://www.aniliberty.top/" \
-            "https://aniliberty.top/api/v1/releases?limit=1" \
-            "https://api.aniliberty.top/v1/releases?limit=1" \
-            "https://jac.red/" \
-            "https://torlook.info/"
+            "https://aniliberty.top/releases" \
+            "https://aniliberty.top/rss" \
+            "https://aniliberty.top/rss.xml" \
+            "https://api.anilibria.top/v1/releases?limit=1" \
+            "https://jac.red/"
           do
             code=$(curl -s -o /dev/null -w "%{http_code} %{content_type} %{time_appconnect}" --max-time 20 -A "$UA" "$u" 2>/dev/null || echo "000 - -")
             echo "$u -> $code" >> probe.txt || true
           done
-          echo "--- body samples (256 bytes each, format identification) ---" >> probe.txt || true
-          for u in \
-            "https://rutor.info/rss.php?category" \
-            "https://nnmclub.to/" \
-            "https://nnmclub.to/rss" \
-            "https://rutracker.org/" \
-            "https://rutracker.org/forum/rss" \
-            "https://kinozal.tv/" \
-            "https://www.aniliberty.top/" \
-            "https://aniliberty.top/api/v1/releases?limit=1" \
-            "https://api.aniliberty.top/v1/releases?limit=1"
+          echo "--- body samples (format identification) ---" >> probe.txt || true
+          for spec in \
+            "https://rutor.info/browse/|1024" \
+            "https://nnmclub.to/|3072" \
+            "https://nnmclub.to/forum|256" \
+            "https://rutracker.org/|512" \
+            "https://www.aniliberty.top/|4096" \
+            "https://aniliberty.top/releases|256" \
+            "https://aniliberty.top/rss|256" \
+            "https://api.anilibria.top/v1/releases?limit=1|256"
           do
-            echo "== $u" >> probe.txt || true
-            curl -s --max-time 20 -A "$UA" "$u" 2>/dev/null | head -c 256 >> probe.txt || true
+            u="${spec%%|*}"; n="${spec##*|}"
+            echo "== $u ($n bytes)" >> probe.txt || true
+            curl -s --max-time 25 -A "$UA" "$u" 2>/dev/null | head -c "$n" >> probe.txt || true
             echo >> probe.txt || true
           done
           echo "probe-done" >> probe.txt || true
