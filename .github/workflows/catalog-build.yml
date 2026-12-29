@@ -1,0 +1,61 @@
+name: catalog-build
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 08:00 UTC daily (после probe 07:45 UTC). Дрейф cron 15-30 мин — не важно.
+    - cron: '0 8 * * *'
+
+permissions:
+  contents: write   # force-push ветки catalog
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout main (seed: run.py + requirements)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache TMDB id->enrichment (not in repo history)
+        uses: actions/cache@v4
+        with:
+          path: tmdb-cache.json
+          key: tmdb-cache-v1-${{ runner.os }}
+          restore-keys: tmdb-cache-v1-${{ runner.os }}
+
+      - name: Install deps
+        run: pip install -r requirements.txt
+
+      - name: Generate feeds (rutor + nnmclub index, TMDB enrich; exit 1 if 4 required feeds empty)
+        env:
+          RUTOR_BASE: https://rutor.info
+          NNMCLUB_BASE: https://nnmclub.to
+          TMDB_KEY: ${{ secrets.TMDB }}
+        run: python generator/run.py --feed all
+
+      - name: Guard + copy to releases/ layout (client path /releases/<feed>_id.json) + force-push catalog
+        if: success()
+        run: |
+          set -e
+          for f in movies_id tv_id cartoons_id cartoons_tv_id; do
+            python -c "import json,sys; d=json.load(open('out/%s.json'%sys.argv[1])); sys.exit(0 if d.get('items') else 1)" "$f" \
+              || { echo "EMPTY $f — push отменён, вчерашний каталог жив"; exit 1; }
+          done
+          mkdir -p releases
+          cp out/*_id.json releases/
+          python -c "import json,glob; print('counts:', {f.split('/')[-1]: len(json.load(open(f))['items']) for f in sorted(glob.glob('out/*_id.json'))})"
+          git config user.name tortilla-agent
+          git config user.email tortilla-agent@num-launcher
+          git fetch origin catalog || true
+          git checkout -B catalog origin/catalog 2>/dev/null || git checkout -b catalog
+          git add releases/*.json
+          git commit -m "catalog: $(date -u +%F) counts: $(python -c "import json,glob; print({f.split('/')[-1]: len(json.load(open(f))['items']) for f in sorted(glob.glob('out/*_id.json'))})")" || { echo "nothing to commit (identical)"; exit 0; }
+          git push --force origin catalog
