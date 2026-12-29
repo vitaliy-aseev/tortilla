@@ -7,14 +7,14 @@ on:
     - cron: '0 8 * * *'
 
 permissions:
-  contents: write   # force-push ветки catalog
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: "Checkout main (seed: run.py + requirements)"
+      - name: Checkout main
         uses: actions/checkout@v4
         with:
           persist-credentials: true
@@ -42,29 +42,21 @@ jobs:
           TMDB_DEBUG: "1"
         run: python generator/run.py --feed all
 
-      - name: Guard + counts + copy to releases/ layout (client path /releases/<feed>_id.json) + force-push catalog
+      - name: Guard + releases/ copy + catalog force-push (only on success, catalog always updated)
         if: success()
         run: |
           set -e
           for f in movies_id tv_id cartoons_id cartoons_tv_id; do
-            python -c "import json,sys; d=json.load(open('out/%s.json'%sys.argv[1])); sys.exit(0 if d.get('items') else 1)" "$f" \
-              || { echo "EMPTY $f — push отменён, вчерашний каталог жив"; exit 1; }
+            python -c "import json,sys; d=json.load(open('out/'+sys.argv[1]+'.json')); sys.exit(0 if d.get('items') else 1)" "$f" \
+              || { echo "EMPTY $f - push skipped, yesterday catalog stays"; exit 1; }
           done
-          python -c "import json,glob; d={f.split('/')[-1]: {'items': len(json.load(open(f))['items']), 'tmdb_id_gt0': sum(1 for it in json.load(open(f))['items'] if isinstance(it.get('id'), int) and it['id']>0), 'countries_nonempty': sum(1 for it in json.load(open(f))['items'] if it.get('countries'))} for f in sorted(glob.glob('out/*_id.json'))}; import io; open('catalog-counts.txt','w',encoding='utf-8').write(json.dumps(d,ensure_ascii=False,indent=1)); print(json.dumps(d,ensure_ascii=False))"
           mkdir -p releases
           cp out/*_id.json releases/
+          python -c "import json,glob; d={f.split('/')[-1]: {'items': len(json.load(open(f))['items']), 'tmdb_gt0': sum(1 for it in json.load(open(f))['items'] if isinstance(it.get('id'), int) and it['id']>0), 'countries': sum(1 for it in json.load(open(f))['items'] if it.get('countries'))} for f in sorted(glob.glob('out/*_id.json'))}; print(json.dumps(d, ensure_ascii=False))"
           git config user.name tortilla-agent
           git config user.email tortilla-agent@num-launcher
           git fetch origin catalog || true
           git checkout -B catalog origin/catalog 2>/dev/null || git checkout -b catalog
-          git add releases/*.json catalog-counts.txt
+          git add releases/*.json
           git commit --allow-empty -m "catalog: $(date -u +%F) counts: $(python -c "import json,glob; print({f.split('/')[-1]: len(json.load(open(f))['items']) for f in sorted(glob.glob('out/*_id.json'))})")"
           git push --force origin catalog
-
-      - name: Upload catalog-counts (proof: items / tmdb id>0 / countries per feed)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: catalog-counts
-          path: catalog-counts.txt
-          retention-days: 14
