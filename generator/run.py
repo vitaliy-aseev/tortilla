@@ -313,45 +313,86 @@ def tmdb_get(path, params):
 
 _TMDB_401_LOGGED = False
 
-def tmdb_match(title, year):
-    """Strict: ru title contains query AND year matches AND original matches.
+def candidates_from_name(title):
+    """Clean search candidates from a rutor full name: RU part before ' / ',
+    EN part between ' / ' and '(YEAR)'/' | flags', the full name last."""
+    out, q = [], title.strip()
+    parts = re.split(r"\s*/\s*", q, maxsplit=1)
+    ru = parts[0].strip()
+    if ru:
+        out.append(ru)
+    if len(parts) > 1:
+        en = parts[1]
+        en = re.split(r"\s*\(\s*(?:19|20)\d{2}\s*\)", en)[0]
+        en = re.split(r"\s*\|\s*", en)[0]
+        en = en.strip().strip("()").strip()
+        if en and en.lower() not in [x.lower() for x in out]:
+            out.append(en)
+    if q.lower() not in [x.lower() for x in out]:
+        out.append(q)
+    return out
+
+def year_from_name(title):
+    m = re.findall(r"\((19|20)\d{2}\)", title)
+    return m[-1] if m else ""
+
+_TMDB_CACHE = {}
+
+def tmdb_match(title, media_hint=""):
+    """Match rutor name -> TMDB id. Clean ru/en candidates searched on the
+    hinted endpoint (movie|tv) WITH the rutor year param for precision; accept
+    when a TMDB name sits inside the rutor full name (direction fixed) and the
+    year (if present in the rutor name) equals TMDB year. Detail call supplies
+    countries (search does NOT return production_countries — verified).
     Returns dict(id, media_type, genre_ids, vote_average, vote_count,
-    release_date, countries) or None. countries need a detail call
-    (search/multi does NOT return production_countries — verified)."""
+    release_date, countries) or None."""
     if not TMDB_KEY or not title:
         return None
     q = title.strip().lower()
-    res = tmdb_get("/search/multi", {"query": q[:200]})
-    if not res:
-        return None
-    for it in res.get("results", []):
-        if it.get("media_type") not in ("movie", "tv"):
+    key = "tmdb:" + title
+    if key in _TMDB_CACHE:
+        return _TMDB_CACHE[key] or None
+    year = year_from_name(title)
+    accept = None
+    for cand in candidates_from_name(title):
+        if not cand:
             continue
-        names = [it.get("title") or "", it.get("name") or "",
-                 it.get("original_title") or "", it.get("original_name") or ""]
-        q = title.strip().lower()
-        low = [x.lower() for x in names if x]
-        # rutor name is LONG (title + year + quality + flags): candidate TMDB name
-        # must be INSIDE the rutor name, not the reverse (direction matters).
-        if not any(x in q for x in low):
+        res = None
+        if media_hint == "movie":
+            res = tmdb_get("/search/movie", {"query": cand[:200], "year": year} if year else {"query": cand[:200]})
+        elif media_hint == "tv":
+            res = tmdb_get("/search/tv", {"query": cand[:200], "first_air_date_year": year} if year else {"query": cand[:200]})
+        else:
+            res = tmdb_get("/search/multi", {"query": cand[:200]})
+        if not res or not res.get("results"):
             continue
-        # year in rutor name, if present, must match TMDB year (precision)
-        ny = re.search(r"(19|20)\d{2}", title)
-        y = (it.get("release_date") or it.get("first_air_date") or "")[:4]
-        if ny and y and ny.group(0) != y:
-            continue
-        # candidate's original/ru title must also appear in the rutor name
-        orig = (it.get("original_title") or it.get("original_name") or "").lower()
-        if orig and orig not in q and names[0].lower() not in q and names[1].lower() not in q:
-            continue
-        media = it.get("media_type")
-        detail = tmdb_get("/%s/%d" % (media, it["id"]), {})
-        countries = [c["iso_3166_1"] for c in (detail or {}).get("production_countries", [])]
-        return {"id": it["id"], "media_type": media, "genre_ids": it.get("genre_ids") or [],
-                "vote_average": it.get("vote_average") or 0, "vote_count": it.get("vote_count") or 0,
-                "release_date": (it.get("release_date") or it.get("first_air_date") or ""),
-                "countries": countries}
-    return None
+        for it in res.get("results", []):
+            if it.get("media_type") not in ("movie", "tv") and media_hint not in ("movie", "tv"):
+                continue
+            media = it.get("media_type") or media_hint or "movie"
+            if media not in ("movie", "tv"):
+                media = "movie"
+            names = [it.get("title") or "", it.get("name") or "",
+                     it.get("original_title") or "", it.get("original_name") or ""]
+            low = [x.lower() for x in names if x]
+            # rutor names are LONG (title+year+quality+flags): TMDB name must be
+            # inside the rutor name; for short clean candidates also reverse.
+            if not any(x in q for x in low) and not any(x in cand.lower() for x in low):
+                continue
+            y = (it.get("release_date") or it.get("first_air_date") or "")[:4]
+            if year and y and year != y:
+                continue  # precision: year in rutor name must match TMDB
+            detail = tmdb_get("/%s/%d" % (media, it["id"]), {})
+            countries = [c["iso_3166_1"] for c in (detail or {}).get("production_countries", [])]
+            accept = {"id": it["id"], "media_type": media, "genre_ids": it.get("genre_ids") or [],
+                      "vote_average": it.get("vote_average") or 0, "vote_count": it.get("vote_count") or 0,
+                      "release_date": (it.get("release_date") or it.get("first_air_date") or ""),
+                      "countries": countries}
+            break
+        if accept:
+            break
+    _TMDB_CACHE[key] = accept or False
+    return accept or None
 
 def load_cache():
     try:
@@ -413,7 +454,8 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     args = ap.parse_args()
 
-    cache = {} if args.dry_run else load_cache()
+    if not args.dry_run:
+        _TMDB_CACHE.update(load_cache())
     feeds = list(FEEDS)
     if args.feed == "optional":
         feeds = [f for f in FEEDS if FEEDS[f]["optional"]]
@@ -421,8 +463,9 @@ def main():
         feeds = [args.feed] if args.feed in FEEDS else []
 
     # collect: feed -> raw torrent dicts from all enabled sources
+    # (rutor live listing, nnmclub rss index, aniliberty env-gated; dead list
+    # rutracker/kinozal/torlook excluded in code, never fetched)
     collected = {f: [] for f in feeds}
-    tmdb_hits, tmdb_rows = 0, 0
     for feed in feeds:
         for src in SOURCES:
             try:
@@ -435,25 +478,23 @@ def main():
         sys.stderr.write("feed %s: %d raw rows (sources: %s)\n" % (
             feed, len(collected[feed]), ",".join(sorted({r.get("source") for r in collected[feed]}))))
 
-    # enrich + dedup + group
+    # enrich (TMDB cache) + dedup (btih, source weight) + group (tmdb id or name)
+    tmdb_hits, tmdb_rows = 0, 0
     produced, failed = [], []
     for feed in feeds:
         rows = collected[feed][: (args.limit or None)]
         groups = {}
+        feed_hits = 0
         for t in rows:
-            key = "tmdb:%s" % t["name"]
-            tmdb = cache.get(key)
-            if tmdb is None and not args.dry_run:
-                tmdb = tmdb_match(t["name"], "") or False
-                cache[key] = tmdb
+            tmdb = None if args.dry_run else tmdb_match(t["name"], FEEDS[feed]["media_type"])
             tmdb_rows += 1
             if tmdb:
                 tmdb_hits += 1
-            tmdb = tmdb if tmdb else None
+                feed_hits += 1
             gk = group_key(t, tmdb)
             groups.setdefault(gk, {"tmdb": tmdb, "torrents": []})
             groups[gk]["torrents"].append(t)
-        sys.stderr.write("tmdb: matched %d/%d rows\n" % (tmdb_hits, tmdb_rows))
+        sys.stderr.write("feed %s: tmdb matched %d/%d rows\n" % (feed, feed_hits, len(rows)))
         items = []
         for gk, g in groups.items():
             torrents = dedup_torrents(g["torrents"])
@@ -467,9 +508,10 @@ def main():
         if n == 0 and not FEEDS[feed]["optional"]:
             failed.append(feed)
         print("wrote %s (%d items)" % (path, n))
+    sys.stderr.write("tmdb: matched %d/%d rows total\n" % (tmdb_hits, tmdb_rows))
 
     if not args.dry_run:
-        save_cache(cache)
+        save_cache(_TMDB_CACHE)
     if failed:
         sys.stderr.write("feeds empty (no-push guard): %s\n" % ", ".join(failed))
         return 1
