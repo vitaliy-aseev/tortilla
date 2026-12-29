@@ -67,7 +67,7 @@ NNMCLUB_BASE = os.environ.get("NNMCLUB_BASE", "https://nnmclub.to").rstrip("/")
 TMDB_KEY = os.environ.get("TMDB_KEY") or os.environ.get("TMDB") or ""
 ANILIBERTY_API = os.environ.get("ANILIBERTY_API", "")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
-CACHE_FILE = "tmdb-cache.json"
+CACHE_FILE = "tmdb-cache-v2.json"  # v2: keyed "tmdb:"+full name with candidate results; old v1 full-name False-cache would poison v2 (run5: 0/1679)
 OUT_DIR = "out"
 
 FEEDS = {

@@ -27,9 +27,9 @@ jobs:
       - name: Cache TMDB id->enrichment (not in repo history)
         uses: actions/cache@v4
         with:
-          path: tmdb-cache.json
-          key: tmdb-cache-v1-${{ runner.os }}
-          restore-keys: tmdb-cache-v1-${{ runner.os }}
+          path: tmdb-cache-v2.json
+          key: tmdb-cache-v2-${{ runner.os }}
+          restore-keys: tmdb-cache-v2-${{ runner.os }}
 
       - name: Install deps
         run: pip install -r requirements.txt
