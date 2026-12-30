@@ -109,7 +109,6 @@ FEEDS = {
     "cartoons_tv": {"media_type": "tv", "optional": False},
     "4k": {"media_type": "movie", "optional": True},
     "anime": {"media_type": "tv", "optional": True},
-    "legends": {"media_type": "movie", "optional": True},
 }
 
 SOURCE_WEIGHT = {"Rutor": 10, "NNMClub": 5, "AniLiberty": 3}
@@ -229,8 +228,6 @@ def feed_for_row(name):
         feeds.append("movies")
     if quality_of(name) in (300, 301, 308):
         feeds.append("4k")
-    if "легенд" in n:
-        feeds.append("legends")
     return feeds
 
 def year_from_name(title):
