@@ -243,10 +243,9 @@ def rutor_rows(html):
         })
     return out
 
-def rutor_rss_ids(category_id):
-    """rss.php?category=<id> -> {id: (clean_title, pubDate)} (200 rss+xml proven)."""
+def rutor_rss_parse(body):
+    """Parse rss <item> body -> {rid: (clean_title, pubDate)}."""
     out = {}
-    body = fetch_text("%s/rss.php?category=%s" % (RUTOR_BASE, category_id), "utf-8")
     if not body:
         return out
     for item in re.findall(r"<item\b[^>]*>([\s\S]*?)</item>", body):
@@ -260,16 +259,31 @@ def rutor_rss_ids(category_id):
             out[tid] = ((title.group(1).strip() if title else ""), norm_rss_date(pub.group(1) if pub else ""))
     return out
 
+def rutor_rss_ids(category_id):
+    """rss.php?category=<id> -> {id: (clean_title, pubDate)} (200 rss+xml proven)."""
+    body = fetch_text("%s/rss.php?category=%s" % (RUTOR_BASE, category_id), "utf-8")
+    return rutor_rss_parse(body)
+
 _RUTOR_RSS_UNION_CACHE = None
 
 def rutor_rss_union_ids():
-    """Union of rss.php?category=1..7 id-sets (full rutor universe, not the ~190/feed cap) -> {rid:(title,pub)}."""
+    """Union of rss.php id-sets across families (some return the FULL uncapped catalog, not ~190/feed):
+    rss.php (no cat), ?category=0/all/none, ?cat=0, and category=1..7. -> {rid:(title,pub)}."""
     global _RUTOR_RSS_UNION_CACHE
     if _RUTOR_RSS_UNION_CACHE is not None:
         return _RUTOR_RSS_UNION_CACHE
     union = {}
-    for c in set([1, 4, 5, 6, 7]):
-        for rid, (t, d) in rutor_rss_ids(c).items():
+    urls = ["%s/rss.php" % RUTOR_BASE]
+    for c in [0, "all", "none"]:
+        urls.append("%s/rss.php?category=%s" % (RUTOR_BASE, c))
+    urls.append("%s/rss.php?cat=0" % RUTOR_BASE)
+    for c in [1, 4, 5, 6, 7]:
+        urls.append("%s/rss.php?category=%d" % (RUTOR_BASE, c))
+    for url in urls:
+        body = fetch_text(url, "utf-8")
+        if not body:
+            continue
+        for rid, (t, d) in rutor_rss_parse(body).items():
             if rid not in union:
                 union[rid] = (t, d)
     _RUTOR_RSS_UNION_CACHE = union
@@ -440,7 +454,7 @@ def nnm_rss_rows(url, enc="cp1251"):
     """Parse an nnmclub rss (rssd.xml primary, rssp.xml fallback/union) -> [{row dict}], tolerant + cached per url."""
     if url in _NNM_RSS_CACHE:
         return _NNM_RSS_CACHE[url]
-    body = fetch_text(url, enc)
+    body = fetch_text(url, enc) or fetch_text(url, "utf-8")
     out = []
     if body:
         items = re.findall(r"<item\b[^>]*>([\s\S]*?)</item>", body)
@@ -478,6 +492,37 @@ def nnm_rss_rows(url, enc="cp1251"):
     _NNM_RSS_CACHE[url] = out
     return out
 
+def nnm_viewforum_rows(fmax=26, starts=(0, 250, 500, 750, 1000, 1250)):
+    """nnmclub /forum/viewforum.php?f=<f>&start=<offset> pages -> [{name, rid=t, source NNMClub, ...}]. 'parse differently' source."""
+    out = []
+    seen = set()
+    for f in range(1, fmax + 1):
+        for start in starts:
+            url = "%s/forum/viewforum.php?f=%d&start=%d" % (NNMCLUB_BASE, f, start)
+            body = fetch_text(url, "utf-8") or fetch_text(url, "cp1251")
+            if not body:
+                break
+            # row links: viewtopic.php?t=<id> paired with a following title text
+            tids = re.findall(r'viewtopic\.php\?t=(\d+)', body)
+            titles = re.findall(r'<a[^>]*viewtopic\.php\?t=\d+[^>]*>([^<]+)</a>', body)
+            if not tids:
+                break
+            added = 0
+            for i, tid in enumerate(tids):
+                if tid in seen:
+                    continue
+                seen.add(tid)
+                name = titles[i].strip() if i < len(titles) else ""
+                if not name and not tid:
+                    continue
+                out.append({"source": "NNMClub", "name": name, "name_rss": name, "date": "", "size": "",
+                            "upload": "0", "download": "0", "magnet": "", "btih": "",
+                            "link": "/forum/viewtopic.php?t=%s" % tid, "rid": tid, "quality": None, "voice": None})
+                added += 1
+            if added == 0:
+                break
+    return out
+
 class NnmclubSource:
     name = "NNMClub"
     weight = SOURCE_WEIGHT["NNMClub"]
@@ -492,7 +537,8 @@ class NnmclubSource:
         if not self.enabled:
             return []
         # rssd.xml primary + rssp.xml union (volume), tolerant parse, cached per url once/run
-        rows = nnm_rss_rows("%s/forum/rssd.xml" % NNMCLUB_BASE) + nnm_rss_rows("%s/forum/rssp.xml" % NNMCLUB_BASE)
+        # + viewforum page-by-page ("parse differently") as an extra row source if rssd is blocked on the runner
+        rows = nnm_rss_rows("%s/forum/rssd.xml" % NNMCLUB_BASE) + nnm_rss_rows("%s/forum/rssp.xml" % NNMCLUB_BASE) + nnm_viewforum_rows()
         seen, dedup = set(), []
         for t in rows:
             k = t["rid"] or t["name"]
