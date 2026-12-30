@@ -28,6 +28,7 @@ import re
 import sys
 import time
 import urllib.parse
+from collections import deque
 from datetime import datetime
 
 try:
@@ -42,6 +43,29 @@ TMDB_KEY = os.environ.get("TMDB_KEY") or os.environ.get("TMDB") or ""
 ANILIBERTY_API = os.environ.get("ANILIBERTY_API", "")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
 CACHE_FILE = "tmdb-cache-v2.json"
+
+# ---- TMDB rate conformance: TMDB caps 40 req/10s per IP -> keep <=32/10s sliding + min-gap (<=~3.2/s sustained)
+_TMDB_WINDOW = deque(maxlen=128)
+_TMDB_LAST_AT = 0.0
+_TMDB_PER_10S = 32
+_TMDB_MIN_GAP = 10.0 / 32.0
+
+def tmdb_pace():
+    """Hold TMDB calls under the 40 req/10s cap: sliding window <=32/10s AND min-gap 0.31s."""
+    global _TMDB_LAST_AT
+    now = time.monotonic()
+    gap = _TMDB_MIN_GAP - (now - _TMDB_LAST_AT)
+    if gap > 0:
+        time.sleep(gap)
+    t0 = time.monotonic()
+    while _TMDB_WINDOW and t0 - _TMDB_WINDOW[0] > 10.0:
+        _TMDB_WINDOW.popleft()
+    if len(_TMDB_WINDOW) >= _TMDB_PER_10S:
+        wait = 10.0 - (t0 - _TMDB_WINDOW[0]) + 0.05
+        if wait > 0:
+            time.sleep(wait)
+    _TMDB_WINDOW.append(time.monotonic())
+    _TMDB_LAST_AT = time.monotonic()
 OUT_DIR = "out"
 
 # rutor category id -> feed (runner: rss.php?category=1..7 return distinct feeds,
@@ -670,19 +694,30 @@ def tmdb_get(path, params, language="ru"):
     base = {**params, "api_key": TMDB_KEY}
     if language:
         base["language"] = language
-    try:
-        r = requests.get("https://api.themoviedb.org/3" + path, params=base,
-                         headers={"User-Agent": UA}, timeout=8)
-        time.sleep(0.2)
-        if r.status_code == 429:
-            time.sleep(2)
+    for attempt in range(2):
+        tmdb_pace()  # conform to TMDB 40 req/10s cap before every attempt
+        try:
+            r = requests.get("https://api.themoviedb.org/3" + path, params=base,
+                             headers={"User-Agent": UA}, timeout=8)
+            if r.status_code == 429:
+                # back off per Retry-After (or 10s) and retry once
+                ra = r.headers.get("Retry-After")
+                try:
+                    wait = int(ra) if ra and str(ra).strip().isdigit() else 10
+                except Exception:
+                    wait = 10
+                time.sleep(wait)
+                continue
+            if r.status_code == 401 and not _TMDB_401_LOGGED:
+                _TMDB_401_LOGGED = True
+                sys.stderr.write("tmdb 401: key rejected (empty/missing secret, v4-JWT, or wrapper)\n")
+            return r.json() if r.ok else None
+        except Exception:
+            if attempt == 0:
+                time.sleep(2)
+                continue
             return None
-        if r.status_code == 401 and not _TMDB_401_LOGGED:
-            _TMDB_401_LOGGED = True
-            sys.stderr.write("tmdb 401: key rejected (empty/missing secret, v4-JWT, or wrapper)\n")
-        return r.json() if r.ok else None
-    except Exception:
-        return None
+    return None
 
 _TMDB_CACHE = {}
 
