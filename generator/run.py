@@ -362,6 +362,9 @@ class NnmclubSource:
 
 # ---- nnmclub: rssd.xml primary (cp1251), .torrent btih/size via download.php?id=
 
+SOURCES = [RutorSource(), NnmclubSource()]
+# aniliberty REMOVED (p6 dead-end): anime feed = rutor section (RUTOR_CATEGORY_ANIME=7).
+
 # ---- TMDB enrichment (candidates: clean ru/en name; hint endpoint+year param;
 #      year prefer-not-require; internal v2 cache; debug trace behind TMDB_DEBUG) -
 
