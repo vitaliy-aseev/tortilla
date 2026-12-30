@@ -2,7 +2,7 @@
 
 Свой генератор каталога раздач (замена `releases.yourok.ru`) — вне NumHome/YouROK.
 Формат фида **один-в-один** с живым (`movies_id.json`/`tv_id`/`cartoons_id`/
-`cartoons_tv_id` — 4 фида, которые читает клиент; `4k_id`/`anime_id`/`legends_id` опциональные, клиент не читает). TV-клиент читает **только `tv_id.json`** (Num для TV ничего кроме него не выдаёт) — guard и публикация завязаны на tv_id; остальные фиды генерируются, но для TV не потребляются. Без «dual-key» (второй набор полей — формат поиска torrs.ru, ленты его не читают). `quality`/`voice` опускаются, когда в имени нет сегмента (как в живом фиде). `countries` — из TMDB detail (не из search/multi — там их нет; проверено), `id` = TMDB id, `release_date` = `dd.MM.yyyy`, `upload`/`download` — строки.
+`cartoons_tv_id` — 4 фида, которые читает клиент; `4k_id`/`anime_id` опциональные (клиент не читает); `legends_id` убран 30.12 (`603a31b`) — был опциональным и не потреблялся (259 = yourok-курируемый сид 164 + rutor full-browse дамп без категории + nnmclub keyword-оверматч; 91 кросс-фид дубль yourok-двойной категоризации, детали в todo п.10). TV-клиент читает **только `tv_id.json`** (Num для TV ничего кроме него не выдаёт) — guard и публикация завязаны на tv_id; остальные фиды генерируются, но для TV не потребляются. Без «dual-key» (второй набор полей — формат поиска torrs.ru, ленты его не читают). `quality`/`voice` опускаются, когда в имени нет сегмента (как в живом фиде). `countries` — из TMDB detail (не из search/multi — там их нет; проверено), `id` = TMDB id, `release_date` = `dd.MM.yyyy`, `upload`/`download` — строки.
 
 ## Источники (проверено с GH-раннера 29.12, probe1-6, НЕ с этой RU-сети)
 
@@ -21,7 +21,7 @@
 ```
 pip install -r requirements.txt            # requests
 RUTOR_BASE=https://rutor.info NNMCLUB_BASE=https://nnmclub.to TMDB_KEY=... python generator/run.py --dry-run
-TMDB_KEY=... python generator/run.py                       # 4 фида (+3 опц.) -> out/
+TMDB_KEY=... python generator/run.py                       # 4 фида (+2 опц.) -> out/
 SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --feed optional
 # env: RUTOR_CATEGORY_<FEED> (rss-категория для name_rss/date_rss-обогащения, НЕ фильтр — рез по категории убран; секции режет клиент; дефолт 1/4/5/6/7/none/none),
 #      NNMLUB_TORRENT=1 (.torrent btih/size из download.php?id=; 0 = index-only),
@@ -37,7 +37,7 @@ SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --fe
 - Персистентный rid-DB (`rids.json` в репо, merge между прогонами, prefer-live поля): tortilla копит **свой** индекс run-over-run (как Num) — stateless force-push больше не теряет rids. Guard и публикация каталога завязаны на `tv_id.json` (TV читает только его; Num для TV ничего кроме `tv_id.json` не выдаёт), `rids.json` публикуется в catalog.
 - `media_type` per-item: TMDB match приоритетно, иначе эвристика по имени (`S01`/`1x01`/`сезон`/`серия`/`эпизод`/`ep.N` → `tv`, иначе `movie`) — клиент досекает по `media_type`/`quality`/`voice`.
 - Без `TMDB_KEY` форма валидна, но `id=0`/`countries=[]` (фильтр «Новинки» `["RU"]` не матчится).
-- Фолбэк «не удалять прошлый JSON при сбое» — на уровне workflow: push `catalog` только при exit 0 и непустом **`tv_id.json`** (единственный фид, который TV-клиент читает; Num для TV ничего кроме `tv_id.json` не выдаёт). Остальные фиды (movies/cartoons/cartoons_tv/4k/anime/legends) генерируются и gzip'ятся в `releases/`, но guard'ом не блокируют (не TV).
+- Фолбэк «не удалять прошлый JSON при сбое» — на уровне workflow: push `catalog` только при exit 0 и непустом **`tv_id.json`** (единственный фид, который TV-клиент читает; Num для TV ничего кроме `tv_id.json` не выдаёт). Остальные фиды (movies/cartoons/cartoons_tv/4k/anime) генерируются и gzip'ятся в `releases/`, но guard'ом не блокируют (не TV).
 - `tmdb: matched N/M` + `tmdb: calls/accepted` + `rutor categories:` + `feed X: N raw rows (sources: ...)` — в логе раннера (Actions UI; artifact catalog-counts: items/tmdb_gt0/countries на фид, retention 14д).
 
 ## Хостинг и деньги (0 ₽, по ревью)
@@ -54,7 +54,7 @@ SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --fe
 - Раздел /browse/<slug> не фильтрует (одинаковый листинг) — секции только через rss id-сеты.
 - nnmclub v1 = index-only (magnet "") до включения/проверки .torrent fetch (run9 лог: `nnmclub torrent: id=... http=...`; `NNMLUB_TORRENT=1` включён — magnet>0 в counts artifact).
 
-## Ограничения/todo (живой список) — состояние на 30.12 (сверено с кодом generator/run.py, catalog-build.yml)
+## Ограничения/todo (живой список) — состояние на 30.12 вечер (сверено с кодом generator/run.py, catalog-build.yml; каталог `44d6626`, ран 52791278887)
 
 Сделано в коде (не «фичи», а закрытые пункты — README не был подчищен после коммитов):
 
@@ -65,6 +65,9 @@ SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --fe
 5. **gzip v2** — на уровне workflow: шаг «Guard + releases/ gzip copy» gzip'ит `out/*_id.json` → `releases/*.json.gz` (catalog-build.yml); клиент ест сигнатуру gzip. «Проверка на ТВ» = развёрнуто. Готово.
 6. **quality/voice карта** — `quality_of` (bdremux→307/308, web-dl→200/300/301, bdrip→201/202), `voice_of` (D→300, sub→1), omit при None (run.py:60-82). Готово.
 7. **TMDB strict-матч v3** — `candidates_from_name`, год убран из search-запроса, год-преференс на accept, v2-кэш по полному имени, 401-строка в логе (run.py:218-280). Готово.
+
+9. **Объём ≥ Num — сид применяется, фикс `73ffc04` (ран 52786086151, каталог `da6122e`; проверено живым фидом 30.12 вечер)**. Корень НЕ в загрузке сида (лог рана `rid-db loaded: …/rids.json (feeds=7 rids=4534)` после мульти-пути `6f7cbae`) — рвалось на применении: `group_key` для строк без tmdb-матча ключился по `slugify(name)`, а slug вырезает `[^a-z0-9]+` → кириллические имена → пустой slug → 923 сид-ряда movies (разные btih) схлопывались в ~32 name-группы, внутри которых dedup оставлял их торрентами ОДНОГО item вместо отдельных items → live-only 212 (выживали только tmdb-matched + латиница). Фикс: группировка tmdb-id → `btih:<btih>` → `rid:<source>:<rid>` → `name|size` fallback (последний — только непустые); merge одинаковых релизов из разных источников по btih сохранён (seed_rid 920/923, 3 слились по btih). Плюс write-back `_id/_media_type/_countries` в rid-DB после tmdb-цикла — персист `d991776` реально доходит до `rids.json` (merge делал `dict(prev)`-копии, tmdb-цикл мутировал копии, `save_rid_db` писал старые dict'ы) → tmdb-skip по `_id` для будущих прогонов (в ране `tmdb: calls=365` при загруженных 4534 rids — скип не матчился; после фикса следующий прогон режет вызовы на yourok-рядах). Модель объёма: каталог = yourok-сид (объём Num; 90%+ каждого фида) ∪ живые rutor-секции (rss id-сеты, секции distinct — не мусор) ∪ nnmclub name-routed (rssd все секции, роутинг по имени) ∪ свежие yourok-ряды поверх снапшота (merge дописывает в `rids.json` → следующий прогон seed-covered + tmdb-skip; дрейф самозатягивается) ∪ rutor full-browse хвост для no-cat фидов (legends/4k; legends убран, 4k остался — uhd-качество, +20). Дедуп внутри фида по btih/rid работает; кросс-фидового дедупа нет (yourok отдаёт один rid в несколько категорий → ряд публикуется в каждом фиде; 91 дубль в legends) — опциональная чистка, не делается. Опубликовано 30.12 вечер: movies 1106≥923 (id>0 944), tv 854≥828, cartoons 135≥113, ctv 750≥726, 4k 990≥970, anime 837≥810; секции distinct, id>0 ≈ объём (yourok `_id` доходит до items через `build_item`). `quality`/`voice` в схеме per-torrent, не per-item — счётчик на уровне item всегда 0, это не дефект.
+10. **Фид legends убран — `603a31b` (ран 52791278887, каталог `44d6626`, в `releases/` 6 фид-файлов, `legends_id.json` отсутствует)**. Опциональный фид, TV-клиент не читает (guard только про `tv_id`, push catalog не блокирует). 259 расклад: 164 yourok-курируемый сид `legends` («Легендарное» Num: Побег из Шоушенка, Крестный отец, Тёмный рыцарь, Интерстеллар, Паразиты…; 113 тайтлов уникальны по rid/btih среди фидов — реально «легенды», не дубли) + 95 live-хвост (у legends нет rutor-категории → `RutorSource.fetch` ветка `else: out = list(listing.values())` — полный `/browse`-дамп без фильтра имени + nnmclub keyword «легенд»-оверматч: КВН-финал, MP3-книги, сериалы «Возвращение легенды» — семантически не «легенды») + 91 кросс-фид дубль (yourok-двойная категоризация: один rid в legends+movies/4k/cartoons, публикуется в обоих; дедуп внутри фида работает, кросс-фидового нет). `rids.json['legends']` остаётся в файле (не итерируется, churn не нужен); `YourokSource._FEED_FILE['legends']` — мёртвый ключ (не трогал); вернуть фид = строка в `FEETS` + keyword-ветка в `feed_for_row`.
 
 Открыто:
 
