@@ -234,39 +234,54 @@ class RutorSource:
             return []
         cat = self.category_for(feed)
         browse_url = "%s/browse/%s" % (RUTOR_BASE, RUTOR_BROWSE_SLUGS.get(feed)) if RUTOR_BROWSE_SLUGS.get(feed) else None
-        # PAGINATE /browse/<slug>/<page>: one page is ~250 rows, the full catalog is ~920.
-        # Accumulate unique rows by rid across pages until a page returns nothing.
-        rows, seen_rid = [], set()
+        # full /browse listing (all pages) -> {rid: row} for field enrichment (magnet/size/upload/download/link)
+        listing, seen_rid = {}, set()
         if browse_url:
             for page in range(1, 41):
                 url = browse_url if page == 1 else browse_url + "/" + str(page)
-                page_rows = rutor_rows(fetch_text(url, "utf-8"))
-                if not page_rows:
-                    break
-                added = 0
-                for r in page_rows:
+                for r in rutor_rows(fetch_text(url, "utf-8")):
                     if r["rid"] not in seen_rid:
                         seen_rid.add(r["rid"])
-                        rows.append(r)
-                        added += 1
-                if added == 0:
-                    break
+                        listing[r["rid"]] = r
+        # section membership = full rss.php?category=<id> id-set (clean titles). live Num sections this way;
+        # volume = full rss set joined to paginated listing (NOT one /browse-page intersection — that gave 171).
         rss = rutor_rss_ids(cat) if cat else {}
-        # NO category cut: emit the full /browse listing; the client sections by media_type/quality/voice.
-        # rss is kept ONLY for name_rss/date_rss enrichment (clean rss title is what lifts TMDB id>0).
+        out = []
+        if cat is None and feed == "4k":
+            # no rutor category for 4k (8/9/10 empty): section by uhd quality (300/301/308) over full listing
+            for r in listing.values():
+                if r.get("quality") in (300, 301, 308):
+                    out.append(r)
+        elif rss:
+            for rid, (title, pub) in rss.items():
+                r = listing.get(rid)
+                if r is not None:
+                    r = dict(r)
+                    r["name_rss"] = r.get("name_rss") or title
+                    r["date_rss"] = r.get("date_rss") or pub
+                    out.append(r)
+                else:
+                    # section member without a /browse listing row: emit clean rss title, empty fields
+                    out.append({"rid": rid, "name": title, "date": pub, "magnet": "", "size": "", "upload": "0",
+                                "download": "0", "source": "Rutor", "link": "/torrent/%s/" % rid,
+                                "quality": None, "voice": None, "btih": "", "name_rss": title, "date_rss": pub})
+        elif listing:
+            out = list(listing.values())  # rss empty: never empty the feed, emit full listing
+        seen, dedup = set(), []
+        for r in out:
+            if r["rid"] in seen:
+                continue
+            seen.add(r["rid"])
+            dedup.append(r)
         sample = [(t, i) for i, (t, d) in list(rss.items())[:4] if t]
         if sample:
             sys.stderr.write("rutor %s rss sample: %s\n" % (feed, "; ".join("%s[%s]" % (t[:44], i) for t, i in sample)))
-        for r in rows:
-            if r["rid"] in rss:
-                r["name_rss"], r["date_rss"] = rss[r["rid"]]
         if not self.__class__._CATEGORIES_LOGGED:
             self.__class__._CATEGORIES_LOGGED = True
             cm = rutor_categories_map()
-            sys.stderr.write("rutor categories: %s\n" % (", ".join("%s=%s" % kv for kv in cm.items()) if cm else "unparsed"))
-        sys.stderr.write("rutor %s: rss=%d ids, browse=%d rows, enriched=%d\n" % (feed, len(rss), len(rows), sum(1 for r in rows if r["rid"] in rss)))
-        return rows
-
+            sys.stderr.write("rutor categories: %s\n" % (", ".join("%s=%s" % kv for kv in cm.items()) if cm else "unparsed (env RUTOR_CATEGORY_<FEED> map active)"))
+        sys.stderr.write("rutor %s: rss=%d ids, listing=%d rows, section=%d\n" % (feed, len(rss), len(listing), len(dedup)))
+        return dedup
 # ---- nnmclub: rssd.xml primary (cp1251), .torrent btih/size via download.php?id=
 
 def bdecode(data):

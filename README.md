@@ -35,12 +35,12 @@ SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --fe
 ```
 
 - `--dry-run`: без TMDB/записи (`id=0`, `countries=[]`). `--limit N`: кап строк/фид.
-- Объём: `/browse/<slug>` отдаёт ~250 строк/страницу (один листинг для любого slug) → `RutorSource.fetch` **пагинирует `/browse/<slug>/<page>` до пустой страницы с дедупом по rid** → фид = полный каталог (~920, как live Num), а не одна страница. Рез по rss-категории убран.
-- `media_type` — per-item: TMDB match приоритетно, иначе эвристика по имени (`S01`/`1x01`/`сезон`/`серия`/`эпизод`/`ep.N` → `tv`, иначе `movie`) — клиент режет секции по `media_type`/`quality`/`voice`.
+- Объём: `/browse/<slug>` отдаёт ~250 строк/страницу (один листинг для любого slug) → `RutorSource.fetch` **пагинирует `/browse/<slug>/<page>` до пустой страницы с дедупом по rid** (полный листинг), а **секция фида = полный `rss.php?category=<id>` id-сет (чистые title), джойн к пагинированному листингу по rid** (не пересечение с одной страницей — то давало 171). 4k (нет rss-категории 8/9/10) — секция по `quality` 300/301/308 над полным листингом. Фиды различны как у Num (movies≈cat1, tv≈cat4, cartoons≈cat5, cartoons_tv≈cat6, anime≈cat7), но без загрязнения (live Num: 5 movie в tv, 82 movie в anime — у нас ровно секция). `rss.php?category` даёт `name_rss`/`date_rss` (чистый rss title поднимает TMDB id>0). `RUTOR_CATEGORY_<FEED>` выбирает rss категории, не фильтр.
+- `media_type` — per-item: TMDB match приоритетно, иначе эвристика по имени (`S01`/`1x01`/`сезон`/`серия`/`эпизод`/`ep.N` → `tv`, иначе `movie`) — клиент досекает по `media_type`/`quality`/`voice`.
+- Лучше Num: (1) multi-source — поверх каждой секции `nnmclub` (rssd.xml + .torrent btih/size) → больше торрентов/item, Num rutor-only; (2) `name` всегда чистый (`name_rss`/`clean_name`), у Num имя чистое, но tortilla дополнительно quality/voice полями; (3) TMDB id>0 + countries (Num без TMDB-обогащения); (4) секции без cross-contamination.
 - Без `TMDB_KEY` форма валидна, но `id=0`/`countries=[]` (фильтр «Новинки» `["RU"]` не матчится).
 - Фолбэк «не удалять прошлый JSON при сбое» — на уровне workflow: push `catalog` только при exit 0 и 4 непустых обязательных фидах; `git commit --allow-empty` → force-push всегда (catalog head двигается каждый прогон, releases/ меняется при изменении контента).
 - `tmdb: matched N/M` + `tmdb: calls/accepted` + `rutor categories:` + `feed X: N raw rows (sources: ...)` — в логе раннера (Actions UI; artifact catalog-counts: items/tmdb_gt0/countries на фид, retention 14д).
-- Секции: рез по rss-категории убран — фид = полный `/browse`-листинг (одинаков для всех slug), секции режет клиент по `media_type`/`quality`/`voice`; `rss.php?category` остался только для `name_rss`/`date_rss` (чистый rss title поднимает TMDB id>0). `RUTOR_CATEGORY_<FEED>` теперь выбирает rss для обогащения, не фильтр.
 
 ## Хостинг и деньги (0 ₽, по ревью)
 
