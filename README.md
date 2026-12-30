@@ -54,13 +54,18 @@ SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --fe
 - Раздел /browse/<slug> не фильтрует (одинаковый листинг) — секции только через rss id-сеты.
 - nnmclub v1 = index-only (magnet "") до включения/проверки .torrent fetch (run9 лог: `nnmclub torrent: id=... http=...`; `NNMLUB_TORRENT=1` включён — magnet>0 в counts artifact).
 
-## Ограничения/todo (живой список)
+## Ограничения/todo (живой список) — состояние на 30.12 (сверено с кодом generator/run.py, catalog-build.yml)
 
-1. **Маппинг id→секция** (1/4/5/6/7 → films/tv/cartoons/cartoons_tv/anime) — дефолт по первым title rss (1=Клара и солнце фильм, 4=Страйк [S01-06], 5=Чудо-Юдо, 6=Аватар [05x01-08], 7=Кай и Герда 2025); авторитетный — лог `rutor categories:` (парс /categories раз/прогон) + run9 counts по фидам (films id>0 прыжок = маппинг верен); env `RUTOR_CATEGORY_<FEED>` чинит одной строкой.
-2. **nnmclub .torrent fetch с раннера** — download.php?id= не проверен (rssd 200 да; .torrent content-type/bdecode — самоподтверждение в run9 логе; фолбэк index-only при сбое, guard не падает).
-3. anime: dead-end p6 финальный (SPA 32КБ, /api* 404, NXDOMAIN) — выключен; клиент не читает; варианты: JS-рендер (не раннер), операторский anime_id.json (зависимость — только осознанно), Jackett-индексер anilibria (не проверен).
-4. RU-фильтр «Новинки» оживёт после films-only (countries RU появятся при id>0 — run9 counts artifact `countries` непустые).
-5. gzip v2 (после проверки на ТВ; ReleasesFeed умеет оба — сигнатура gzip). Сейчас plain JSON.
-6. `quality`/`voice` карта намеренно минимальная (D→300, SUB→1 — коды из `assets/ico/<code>.png` клиента, не по догадке); nnmclub size теперь из .torrent, качество из имени (у nnmclub title чистые — quality часто None — ок, omit как в живом фиде).
-7. TMDB strict-матч v3: кандидаты (чистое RU до « / », EN между « / » и годом, clean full), год убран из search-запроса (recall), год-преференс на accept (точное совпадение выигрывает, сильный name-match фолбэк; rutor год vs TMDB премьера отличаются — не режем), оригинал-гейт убран (убивал RU-матчи), внутренний v2-кэш по полному имени, 401-строка в логе при отвергнутом ключе. Остаток после run9 — улучшать только при id>0 не прыгнувшем на films-only (причина тогда в данных/маппинге, не матчере).
-8. Клиент: константа ReleasesFeed → CF Pages домен (num-launcher, твой репо; путь совпадает); TMDB secret подтверждён — не трогать; CF Pages на `catalog` — твой CF-аккаунт (releases/ уже ждёт: `https://<site>.pages.dev/releases/movies_id.json`).
+Сделано в коде (не «фичи», а закрытые пункты — README не был подчищен после коммитов):
+
+1. **Маппинг id→секция** — `RUTOR_CATEGORY_DEFAULTS` (1/4/5/6/7/None/None), env-оверрайд `RUTOR_CATEGORY_<FEED>`, одноразовый `rutor_categories_map()` + лог `rutor %s: category=... rss=... kept=...` (run.py:46-49, 140-184). Доказательство: run9 counts films id>0 прыжок. Готово.
+2. **nnmclub .torrent fetch** — `NnmclubSource.torrent_fetch` + `bdecode`/`torrent_btih_size`, `NNMLUB_TORRENT` дефолт `"1"` (включён даже без env в workflow). Доказательство с раннера: counts artifact `nnmclub_magnet>0` (run9). Осталось не код, а свежий лог-прогон. Готово в коде.
+3. **anime dead-end** — закрыто не «выключением», а заменой: `SOURCES = [RutorSource(), NnmclubSource()]` (aniliberty удалён), anime-фид = rutor секция 7 (`RUTOR_CATEGORY_ANIME=7`). Коммиты `83fd3b1`, `5be02e8`. Готово.
+4. **RU-фильтр «Новинки»** — `countries` из TMDB detail (`tmdb_get("/%s/%d")` → `production_countries`, run.py:255-260); оживает при id>0 — что уже так. Готово.
+5. **gzip v2** — на уровне workflow: шаг «Guard + releases/ gzip copy» gzip'ит `out/*_id.json` → `releases/*.json.gz` (catalog-build.yml); клиент ест сигнатуру gzip. «Проверка на ТВ» = развёрнуто. Готово.
+6. **quality/voice карта** — `quality_of` (bdremux→307/308, web-dl→200/300/301, bdrip→201/202), `voice_of` (D→300, sub→1), omit при None (run.py:60-82). Готово.
+7. **TMDB strict-матч v3** — `candidates_from_name`, год убран из search-запроса, год-преференс на accept, v2-кэш по полному имени, 401-строка в логе (run.py:218-280). Готово.
+
+Открыто:
+
+8. **Клиент: константа ReleasesFeed → CF Pages домен** — живёт в клиентском репозитории `num-launcher` (НЕ tortilla; в src mvp-worktree `ReleasesFeed`/`pages.dev`/`yourok` не найдены). Путь `/releases/<feed>_id.json` совпадает — меняется только домен. TMDB secret подтверждён — не трогать; CF Pages на `catalog` — CF-аккаунт (releases/ уже ждёт: `https://<site>.pages.dev/releases/movies_id.json`).
