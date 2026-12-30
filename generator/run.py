@@ -360,41 +360,7 @@ class NnmclubSource:
             out.append(t)
         return out
 
-# ---- aniliberty: disabled (p6 dead-end: 32KB SPA shell, /api* 404, NXDOMAIN) --
-
-class AnilibertySource:
-    name = "AniLiberty"
-    weight = SOURCE_WEIGHT["AniLiberty"]
-    enabled = bool(ANILIBERTY_API)
-
-    def listing_url(self, feed):
-        return ANILIBERTY_API if self.enabled else None
-
-    def fetch(self, feed):
-        if not self.enabled:
-            return []
-        body = fetch_text(ANILIBERTY_API, "utf-8")
-        if not body:
-            return []
-        try:
-            data = json.loads(body)
-        except Exception:
-            return []
-        items = data.get("items") if isinstance(data, dict) else (data if isinstance(data, list) else [])
-        out = []
-        for it in items[:500]:
-            names = it.get("names") or []
-            title = names[0] if names else (it.get("title") or it.get("name") or "")
-            if not title:
-                continue
-            tors = it.get("torrents") or []
-            magnet = tors[0].get("url") if tors and isinstance(tors[0], dict) else ""
-            out.append({"source": "AniLiberty", "name": title, "name_rss": title, "date": "", "size": "", "upload": "0",
-                        "download": "0", "magnet": magnet, "btih": btih_of(magnet), "link": "", "rid": "",
-                        "quality": None, "voice": None})
-        return out
-
-SOURCES = [RutorSource(), NnmclubSource(), AnilibertySource()]
+# ---- nnmclub: rssd.xml primary (cp1251), .torrent btih/size via download.php?id=
 
 # ---- TMDB enrichment (candidates: clean ru/en name; hint endpoint+year param;
 #      year prefer-not-require; internal v2 cache; debug trace behind TMDB_DEBUG) -
