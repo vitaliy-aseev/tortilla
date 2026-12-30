@@ -38,7 +38,7 @@ jobs:
         env:
           RUTOR_BASE: https://rutor.info
           NNMCLUB_BASE: https://nnmclub.to
-          TMDB_KEY: ""  # FAST-RUN: TMDB enrichment off (skip ~1200 rate-limited calls -> minutes). Restore ${{ secrets.TMDB }} after fast confirming run.
+          TMDB_KEY: ${{ secrets.TMDB }}
           TMDB_DEBUG: "1"
         run: python generator/run.py --feed all
 
