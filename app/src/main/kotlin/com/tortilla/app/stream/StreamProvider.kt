@@ -42,6 +42,12 @@ interface StreamProvider {
     /** Seek — форсирует пересчёт окна приоритетов с нового байта. */
     fun onSeek(fileByte: Long)
 
+    /** Реальный битрейт от плеера (size/duration) — уточняет окно планировщика. */
+    fun onBitrate(bytesPerSec: Long)
+
+    /** Снимок буфера для BufferIndicator: playhead, готовые байты, размер файла. */
+    fun bufferInfo(): BufferInfo?
+
     /** Пауза качалки (плеер свернули). */
     fun pause()
 
@@ -53,3 +59,6 @@ interface StreamProvider {
 }
 
 class StreamException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** Снимок буфера: то, что BufferIndicator рисует как полоску. */
+data class BufferInfo(val playheadByte: Long, val readyBytes: Long, val size: Long)

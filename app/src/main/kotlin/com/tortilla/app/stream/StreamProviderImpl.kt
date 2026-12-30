@@ -114,6 +114,15 @@ class StreamProviderImpl(
         planner?.onSeek(fileByte)
     }
 
+    override fun onBitrate(bytesPerSec: Long) {
+        planner?.updateBitrate(bytesPerSec)
+    }
+
+    override fun bufferInfo(): BufferInfo? {
+        val p = planner ?: return null
+        return BufferInfo(playheadByte = lastPlayhead, readyBytes = p.readyBytes(lastPlayhead), size = p.fileSize)
+    }
+
     override fun pause() {
         session.pause()
         if (_status.value == Status.STREAMING) _status.value = Status.PAUSED
