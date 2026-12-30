@@ -697,7 +697,7 @@ def tmdb_match(title, media_hint=""):
     accept = None
     best_name = None
     global _TMDB_CALLS, _TMDB_ACCEPTED, _TMDB_DEBUG_LEFT
-    for cand in candidates_from_name(title)[:2]:  # max 2 candidates (speed; TMDB rate-limited)
+    for cand in candidates_from_name(title)[:1]:  # 1 candidate (speed; TMDB is the run-time pole: 2lang x 2cand ~2400 calls)
         if not cand:
             continue
         _TMDB_CALLS += 1
