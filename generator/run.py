@@ -198,6 +198,25 @@ def media_type_of(title):
         return "tv"
     return None
 
+def feed_for_row(name):
+    """Route a multi-category row (nnmclub / unsectioned) into the understandable feed files by name."""
+    n = (name or "").lower()
+    feeds = []
+    is_tv = media_type_of(name) == "tv" or "сериал" in n
+    if "мульт" in n or "мультфильм" in n:
+        feeds.append("cartoons_tv" if is_tv else "cartoons")
+    elif "аниме" in n or "anime" in n:
+        feeds.append("anime")
+    elif is_tv:
+        feeds.append("tv")
+    else:
+        feeds.append("movies")
+    if quality_of(name) in (300, 301, 308):
+        feeds.append("4k")
+    if "легенд" in n:
+        feeds.append("legends")
+    return feeds
+
 def year_from_name(title):
     m = re.findall(r"\((19|20)\d{2}\)", title)
     return m[-1] if m else ""
@@ -359,33 +378,46 @@ class RutorSource:
         cat = self.category_for(feed)
         # /browse/<slug> full paginated listing per slug (deep pages may differ -> section by slug, volume full)
         listing = rutor_browse_full(RUTOR_BROWSE_SLUGS.get(feed) or "films")
-        # volume = full /browse listing + UNION of all rss.php?category=1..7 id-sets (full rutor universe,
-        # not the ~190/feed rss cap). rows beyond /browse carry clean rss name_rss (enrichment) + empty fields.
-        # client sections by media_type/quality/voice (per-item).
-        rss = rutor_rss_union_ids()
-        out = list(listing.values())
-        seen = set(r["rid"] for r in out)
-        for rid, (title, pub) in rss.items():
-            if rid in seen:
-                continue
-            out.append({"rid": rid, "name": title, "name_rss": title, "date": pub, "date_rss": pub,
-                        "magnet": "", "size": "", "upload": "0", "download": "0", "source": "Rutor",
-                        "link": "/torrent/%s/" % rid, "quality": None, "voice": None, "btih": ""})
-            seen.add(rid)
+        # section membership: feed's OWN rss.php?category=<id> id-set (real movies/tv/cartoons/cartoons_tv/anime
+        # sections like Num). rss UNION (root/cat=0/all + 1..7) is used ONLY for name_rss/date_rss enrichment
+        # (clean titles) + volume rows for the feed's section, NOT as a cross-section dump into every file.
+        rss_union = rutor_rss_union_ids()
+        rss_cat = rutor_rss_ids(cat) if cat else {}
+        out = []
         if cat is None and feed == "4k":
-            # no rutor category for 4k (8/9/10 empty): section by uhd quality (300/301/308) over full universe
-            out = [r for r in out if r.get("quality") in (300, 301, 308)]
-        for r in out:
-            if r["rid"] in rss:
-                r["name_rss"] = r.get("name_rss") or rss[r["rid"]][0]
-                r["date_rss"] = r.get("date_rss") or rss[r["rid"]][1]
+            # no rutor category for 4k (8/9/10 empty): section by uhd quality (300/301/308) over full listing
+            out = [r for r in listing.values() if r.get("quality") in (300, 301, 308)]
+        elif cat is not None:
+            # feed's real section: /browse rows in this category + rss-union rows whose rid belongs to this category
+            cat_rids = set(rss_cat.keys())
+            out = [r for r in listing.values() if r["rid"] in cat_rids]
+            for rid, (title, pub) in rss_union.items():
+                if rid in cat_rids or any(r["rid"] == rid for r in out):
+                    pass
+            for rid, (title, pub) in rss_union.items():
+                if rid in cat_rids and not any(r["rid"] == rid for r in out):
+                    out.append({"rid": rid, "name": title, "name_rss": title, "date": pub, "date_rss": pub,
+                                "magnet": "", "size": "", "upload": "0", "download": "0", "source": "Rutor",
+                                "link": "/torrent/%s/" % rid, "quality": None, "voice": None, "btih": ""})
+        else:
+            out = list(listing.values())  # legends/no-cat optional feed: full listing fallback
         seen, dedup = set(), []
         for r in out:
             if r["rid"] in seen:
                 continue
             seen.add(r["rid"])
             dedup.append(r)
-        sample = [(t, i) for i, (t, d) in list(rss.items())[:4] if t]
+        for r in dedup:
+            if r["rid"] in rss_union:
+                r["name_rss"] = r.get("name_rss") or rss_union[r["rid"]][0]
+                r["date_rss"] = r.get("date_rss") or rss_union[r["rid"]][1]
+        seen, dedup = set(), []
+        for r in out:
+            if r["rid"] in seen:
+                continue
+            seen.add(r["rid"])
+            dedup.append(r)
+        sample = [(t, i) for i, (t, d) in list(rss_union.items())[:4] if t]
         if sample:
             sys.stderr.write("rutor %s rss sample: %s\n" % (feed, "; ".join("%s[%s]" % (t[:44], i) for t, i in sample)))
         if not self.__class__._CATEGORIES_LOGGED:
@@ -398,7 +430,7 @@ class RutorSource:
                 parts.append("%s=%s(%s)" % (fd, cid, nm) if nm else "%s=%s" % (fd, cid))
             sys.stderr.write("rutor section map: %s\n" % ", ".join(parts))
             sys.stderr.write("rutor categories: %s\n" % (", ".join("%s=%s" % kv for kv in cm.items()) if cm else "unparsed (env RUTOR_CATEGORY_<FEED> map active)"))
-        sys.stderr.write("rutor %s: rss=%d ids, listing=%d rows, section=%d\n" % (feed, len(rss), len(listing), len(dedup)))
+        sys.stderr.write("rutor %s: rss_cat=%d ids, rss_union=%d ids, listing=%d rows, section=%d\n" % (feed, len(rss_cat), len(rss_union), len(listing), len(dedup)))
         return dedup
 # ---- nnmclub: rssd.xml primary (cp1251), .torrent btih/size via download.php?id=
 
@@ -874,8 +906,23 @@ def main():
         feeds = [args.feed] if args.feed in FEEDS else []
 
     collected = {f: [] for f in feeds}
+    # NNMClub rows are multi-category (rssd = all sections) -> route ONCE by name into the understandable
+    # feed files (movies/tv/cartoons/cartoons_tv/anime/4k/legends) instead of dumping into every file.
+    nnm_src = next((s for s in SOURCES if s.name == "NNMClub"), None)
+    if nnm_src is not None:
+        try:
+            nnm_rows = nnm_src.fetch("movies")
+        except Exception as e:
+            sys.stderr.write("nnmclub fetch once failed: %s\n" % e)
+            nnm_rows = []
+        for r in nnm_rows:
+            for f in feed_for_row(r.get("name") or ""):
+                if f in collected:
+                    collected[f].append(r)
     for feed in feeds:
         for src in SOURCES:
+            if src.name == "NNMClub":
+                continue
             try:
                 rows = src.fetch(feed)
             except Exception as e:
