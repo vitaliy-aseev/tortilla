@@ -217,6 +217,43 @@ def rutor_categories_map():
         out[m.group(1)] = m.group(2).strip()
     return out
 
+_SECTION_KEYWORDS = {
+    "movies": ("фильм",),
+    "tv": ("сериал",),
+    "anime": ("аниме",),
+    "4k": ("4k", "uhd", "2160p"),
+    "legends": ("легенд",),
+}
+_CATEGORIES_MAP = None
+
+def rutor_section_categories():
+    """Cached /categories id->name map (parsed once/run)."""
+    global _CATEGORIES_MAP
+    if _CATEGORIES_MAP is None:
+        _CATEGORIES_MAP = rutor_categories_map()
+    return _CATEGORIES_MAP
+
+def category_id_for(feed, env_override=None):
+    """Resolve rutor rss category id for a feed from /categories NAMES (Фильмы/Сериалы/Мульты/
+    Мультсериалы/Аниме/4K/Легенды) -> understandable section labels. env RUTOR_CATEGORY_<FEED>
+    still overrides (int or 'none'). Falls back to RUTOR_CATEGORY_DEFAULTS when unnamed."""
+    if env_override is not None:
+        return None if env_override.strip().lower() in ("", "none", "0") else int(env_override)
+    cm = rutor_section_categories()
+
+    def matches(name, fd):
+        n = name.lower()
+        if fd == "cartoons_tv":
+            return ("мульт" in n) and ("сериал" in n or "tv" in n or "мультсериал" in n)
+        if fd == "cartoons":
+            return "мульт" in n and not ("сериал" in n or "tv" in n)
+        return any(k in n for k in _SECTION_KEYWORDS.get(fd, ()))
+
+    for cid, name in cm.items():
+        if matches(name, feed):
+            return cid
+    return RUTOR_CATEGORY_DEFAULTS.get(feed)
+
 class RutorSource:
     name = "Rutor"
     weight = SOURCE_WEIGHT["Rutor"]
@@ -224,10 +261,7 @@ class RutorSource:
     _CATEGORIES_LOGGED = False
 
     def category_for(self, feed):
-        env = os.environ.get("RUTOR_CATEGORY_" + feed.upper())
-        if env is not None:
-            return None if env.strip().lower() in ("", "none", "0") else int(env)
-        return RUTOR_CATEGORY_DEFAULTS.get(feed)
+        return category_id_for(feed, os.environ.get("RUTOR_CATEGORY_" + feed.upper()))
 
     def fetch(self, feed):
         if not self.enabled:
@@ -278,7 +312,13 @@ class RutorSource:
             sys.stderr.write("rutor %s rss sample: %s\n" % (feed, "; ".join("%s[%s]" % (t[:44], i) for t, i in sample)))
         if not self.__class__._CATEGORIES_LOGGED:
             self.__class__._CATEGORIES_LOGGED = True
-            cm = rutor_categories_map()
+            cm = rutor_section_categories()
+            parts = []
+            for fd in FEEDS:
+                cid = category_id_for(fd, os.environ.get("RUTOR_CATEGORY_" + fd.upper()))
+                nm = cm.get(str(cid)) if cid is not None else None
+                parts.append("%s=%s(%s)" % (fd, cid, nm) if nm else "%s=%s" % (fd, cid))
+            sys.stderr.write("rutor section map: %s\n" % ", ".join(parts))
             sys.stderr.write("rutor categories: %s\n" % (", ".join("%s=%s" % kv for kv in cm.items()) if cm else "unparsed (env RUTOR_CATEGORY_<FEED> map active)"))
         sys.stderr.write("rutor %s: rss=%d ids, listing=%d rows, section=%d\n" % (feed, len(rss), len(listing), len(dedup)))
         return dedup
