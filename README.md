@@ -30,7 +30,8 @@ TMDB_KEY=... python generator/run.py                       # 4 фида (+3 оп
 SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --feed optional
 # env: RUTOR_CATEGORY_<FEED> (id карты секций, дефолт 1/4/5/6/7/none/none),
 #      NNMLUB_TORRENT=1 (.torrent btih/size из download.php?id=; 0 = index-only),
-#      TMDB_DEBUG=1 (trace кандидатов/accept в логе раннера), RUTOR_BASE/NNMCLUB_BASE/TMDB_KEY(TMDB fallback)
+#      TMDB_DEBUG=1 (trace кандидатов/accept в логе раннера), RUTOR_BASE/NNMCLUB_BASE/TMDB_KEY(TMDB fallback); counts-артефакт catalog-counts.txt (items/tmdb_gt0/countries/nnmclub_magnet/rutor_magnet по фидам, 14д); gzip v2: releases/*.json gzip-байтами (как оператор 108КБ→45КБ), out/*.json plain (guard/counts читают их); клиент ест оба (ReleasesFeed проверяет сигнатуру gzip).
+- Run10 доказательство сплита: movies 172 / tv 155 / cartoons 158 / anime 153 (были 249×6 — один листинг); cartoons_tv 249 = пустой rss 6 (fallback; env RUTOR_CATEGORY_CARTOONS_TV после rss sample в логе run11), 4k = browse fallback (+имя-фильтр uhd/2160p/4k при пустом rss); nnmclub magnet 1054/1061 (.torrent fetch с раннера доказан); tmdb id>0=20, films первый id=858035 countries GB,US vote 6.4 — обогащение стреляет на реальных фильмах.
 ```
 
 - `--dry-run`: без TMDB/записи (`id=0`, `countries=[]`). `--limit N`: кап строк/фид.

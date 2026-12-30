@@ -51,8 +51,8 @@ jobs:
               || { echo "EMPTY $f - push skipped, yesterday catalog stays"; exit 1; }
           done
           mkdir -p releases
-          cp out/*_id.json releases/
-          python -c "import json,glob; d={f.split('/')[-1]: {'items': len(json.load(open(f))['items']), 'tmdb_gt0': sum(1 for it in json.load(open(f))['items'] if isinstance(it.get('id'), int) and it['id']>0), 'countries': sum(1 for it in json.load(open(f))['items'] if it.get('countries'))} for f in sorted(glob.glob('out/*_id.json'))}; print(json.dumps(d, ensure_ascii=False))"
+          python -c "import gzip,glob,os; [gzip.open('releases/'+os.path.basename(f),'wt',compresslevel=6).write(open(f,encoding='utf-8').read()) for f in glob.glob('out/*_id.json')]"
+          python -c "import json,glob as g,io; d={f.split('/')[-1]: {'items': len(json.load(open(f))['items']), 'tmdb_gt0': sum(1 for it in json.load(open(f))['items'] if isinstance(it.get('id'), int) and it['id']>0), 'countries': sum(1 for it in json.load(open(f))['items'] if it.get('countries'))} for f in sorted(g.glob('out/*_id.json'))}; nn=[t for f in g.glob('out/*_id.json') for it in json.load(open(f))['items'] for t in it.get('torrent',[]) if t.get('source')=='NNMClub']; rr=[t for f in g.glob('out/*_id.json') for it in json.load(open(f))['items'] for t in it.get('torrent',[]) if t.get('source')=='Rutor']; d['nnmclub_magnet']=sum(1 for t in nn if t.get('magnet')); d['nnmclub_entries']=len(nn); d['rutor_magnet']=sum(1 for t in rr if t.get('magnet')); io.open('catalog-counts.txt','w',encoding='utf-8').write(json.dumps(d,ensure_ascii=False,indent=1)); print(json.dumps(d,ensure_ascii=False))"
           git config user.name tortilla-agent
           git config user.email tortilla-agent@num-launcher
           git fetch origin catalog || true
@@ -60,3 +60,11 @@ jobs:
           git add releases/*.json
           git commit --allow-empty -m "catalog: $(date -u +%F) counts: $(python -c "import json,glob; print({f.split('/')[-1]: len(json.load(open(f))['items']) for f in sorted(glob.glob('out/*_id.json'))})")"
           git push --force origin catalog
+
+      - name: Upload catalog-counts (proof: items/tmdb_gt0/countries/nnmclub_magnet/rutor_magnet per feed)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-counts
+          path: catalog-counts.txt
+          retention-days: 14

@@ -189,9 +189,11 @@ def rutor_rss_ids(category_id):
         return out
     for item in re.findall(r"<item\b[^>]*>([\s\S]*?)</item>", body):
         title = re.search(r"<title>([^<]+)</title>", item)
+        guid = re.search(r"<guid[^>]*>([^<]+)</guid>", item)
         link = re.search(r"torrent/(\d+)", item) or re.search(r"/torrent/(\d+)", item) or re.search(r"id=(\d+)", item)
         pub = re.search(r"<pubDate>([^<]+)</pubDate>", item)
-        tid = link.group(1) if link else None
+        tid = (re.search(r"(\d+)", guid.group(1)).group(1) if guid else None) or (re.search(r"(\d+)", link.group(1)).group(1) if link else None)
+        tid = tid if re.search(r"\d+", tid or "") else None
         if tid:
             out[tid] = ((title.group(1).strip() if title else ""), norm_rss_date(pub.group(1) if pub else ""))
     return out
@@ -232,7 +234,16 @@ class RutorSource:
                 kept = rows  # rss present but no overlap: keep all rows (never empty the feed on a bad category id)
                 sys.stderr.write("rutor %s: rss ids did not overlap browse rows (category=%s) — using all rows\n" % (feed, cat))
             rows = kept
-        # cleaner TMDB match: prefer rss clean title when id matched
+        if cat and feed == "4k" and not any(r["rid"] in rss for r in rows):
+            # no category id for 4k (8/9/10 empty): best-effort name-filter of the all-listing
+            rows = [r for r in rows if re.search(r"uhd|2160p|4k", r.get("name") or "", re.I)]
+            sys.stderr.write("rutor 4k: no category id, name-filtered to %d rows (uhd/2160p/4k)\n" % len(rows))
+        if feed == "cartoons_tv" and cat and len(rss) == 0:
+            sys.stderr.write("rutor cartoons_tv: category=%s rss empty (env RUTOR_CATEGORY_CARTOONS_TV override)\n" % cat)
+        # mapping self-verify: first rss titles + ids per feed (job log; artifact counts is the machine proof)
+        sample = [(t, i) for i, (t, d) in list(rss.items())[:4] if t]
+        if sample:
+            sys.stderr.write("rutor %s rss sample: %s\n" % (feed, "; ".join("%s[%s]" % (t[:44], i) for t, i in sample)))
         for r in rows:
             if r["rid"] in rss:
                 r["name_rss"], r["date_rss"] = rss[r["rid"]]
