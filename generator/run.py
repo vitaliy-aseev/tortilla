@@ -980,6 +980,11 @@ def main():
             if tmdb:
                 tmdb_hits += 1
                 feed_hits += 1
+                # persist TMDB result into the row so merge_rid_rows carries _id/_media_type/_countries
+                # into rids.json -> future runs skip TMDB for this rid (only-new), not just title-cache.
+                t["_id"] = tmdb.get("id")
+                t["_media_type"] = tmdb.get("media_type")
+                t["_countries"] = tmdb.get("countries")
             gk = group_key(t, tmdb)
             groups.setdefault(gk, {"tmdb": tmdb, "torrents": []})
             groups[gk]["torrents"].append(t)
