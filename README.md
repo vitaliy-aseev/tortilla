@@ -13,7 +13,7 @@ search/multi — там их нет; проверено), `id` = TMDB id, `relea
 
 | Источник | Статус с раннера | Формат/роль в run.py v3 |
 |---|---|---|
-| rutor.info/.is | 200 (0.3с), rss.php?category 200 rss+xml; /browse/<slug> 200, но **один листинг для любого slug (секции НЕ сплитятся: 260/255/249 одинаковых строк во всех 6 фидах run1-8)** | **секции = `rss.php?category=<id>` (1..7 — 7 разных 200 rss+xml с раннера, чистые title; 8/9/10 пустые)** → id-сет категории × join строк HTML-листинга (проверенный парсер: name/date/size/upload/magnet btih+dn+2xtr) по rutor id → films-фид = фильмы; name_rss (чистый rss title) для TMDB-матча (поднимает id>0 с 14 → ожидается сотни на films-only), date_rss=pubDate; /categories (200) парсится раз/прогон для лога самопроверки «rutor categories: ...»; карта id→секция: env `RUTOR_CATEGORY_<FEED>` (дефолт {movies:1,tv:4,cartoons:5,cartoons_tv:6,anime:7,4k:нет→/browse/4k fallback,legends:нет→nnmclub-only}) |
+| rutor.info/.is | 200 (0.3с), rss.php?category 200 rss+xml; /browse/<slug> 200, но **один листинг для любого slug (секции НЕ сплитятся: 260/255/249 одинаковых строк во всех 6 фидах run1-8)** | **`rss.php?category=<id>` (1..7 — 7 разных 200 rss+xml с раннера, чистые title; 8/9/10 пустые) — НЕ для сплита, только name_rss/date_rss-обогащение; секции режет клиент по media_type/quality/voice** → полный `/browse`-листинг (рез по rss-категории убран); name_rss (чистый rss title из `rss.php?category`) для TMDB-матча (поднимает id>0), date_rss=pubDate; /categories (200) парсится раз/прогон для лога самопроверки «rutor categories: ...»; выбор rss для обогащения: env `RUTOR_CATEGORY_<FEED>` (дефолт {movies:1,tv:4,cartoons:5,cartoons_tv:6,anime:7,4k:нет→без rss,legends:нет→без rss}) |
 | nnmclub.to | 200 (58мс) cp1251; **`/forum/rssd.xml` 200 text/xml cp1251 — торренты RSS** (чистые title + `[473KB]`, link `/forum/download.php?id=`, `t=` guid в теле); rssp.xml 200 (портал: новости+топики — шум, фолбэк); /rssd.xml 404, /rss.php 404; viewtopic 200 (8КБ сэмпл = head большого топика, magnet глубже — не нужен) | **v2: rssd primary + `.torrent` fetch `download.php?id=` → btih=sha1(bencode info)+size (минимальный bencode в run.py, без зависимостей, `NNMLUB_TORRENT=1`, ~0.05с/шт, кэш по id в процессе)**; фолбэк index-only (magnet "", link t=) при 403/bdecode/ошибке — guard не падает (строки остаются); rssp фолбэк; v1 остаётся при `NNMLUB_TORRENT=0` |
 | aniliberty.top | vitrina 200, **32КБ SPA-оболочка: ни `<script src>`, ни api-строки в head (0.39с)**; /api /api/v2 /api/v2/anime /anime 404; api.anilibria.top NXDOMAIN с раннера; cdn 403 | **выключен — dead-end p6 финальный** (свой аниме-источник с раннера не снимается без JS-рендера или операторского anime_id.json — зависимость только осознанно; клиент anime_id не читает — не блокер) |
 | rutracker.org | 301 root + `/forum/rss` **403 «Just a moment»** (CF challenge) + login | исключён (не жизнеспособен с раннера) |
@@ -28,7 +28,7 @@ pip install -r requirements.txt            # requests
 RUTOR_BASE=https://rutor.info NNMCLUB_BASE=https://nnmclub.to TMDB_KEY=... python generator/run.py --dry-run
 TMDB_KEY=... python generator/run.py                       # 4 фида (+3 опц.) -> out/
 SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --feed optional
-# env: RUTOR_CATEGORY_<FEED> (id карты секций, дефолт 1/4/5/6/7/none/none),
+# env: RUTOR_CATEGORY_<FEED> (rss-категория для name_rss/date_rss-обогащения, НЕ фильтр — рез по категории убран; секции режет клиент; дефолт 1/4/5/6/7/none/none),
 #      NNMLUB_TORRENT=1 (.torrent btih/size из download.php?id=; 0 = index-only),
 #      TMDB_DEBUG=1 (trace кандидатов/accept в логе раннера), RUTOR_BASE/NNMCLUB_BASE/TMDB_KEY(TMDB fallback); counts-артефакт catalog-counts.txt (items/tmdb_gt0/countries/nnmclub_magnet/rutor_magnet по фидам, 14д); gzip v2: releases/*.json gzip-байтами (как оператор 108КБ→45КБ), out/*.json plain (guard/counts читают их); клиент ест оба (ReleasesFeed проверяет сигнатуру gzip).
 - Run10 доказательство сплита: movies 172 / tv 155 / cartoons 158 / anime 153 (были 249×6 — один листинг); cartoons_tv 249 = пустой rss 6 (fallback; env RUTOR_CATEGORY_CARTOONS_TV после rss sample в логе run11), 4k = browse fallback (+имя-фильтр uhd/2160p/4k при пустом rss); nnmclub magnet 1054/1061 (.torrent fetch с раннера доказан); tmdb id>0=20, films первый id=858035 countries GB,US vote 6.4 — обогащение стреляет на реальных фильмах.
@@ -38,7 +38,7 @@ SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --fe
 - Без `TMDB_KEY` форма валидна, но `id=0`/`countries=[]` (фильтр «Новинки» `["RU"]` не матчится).
 - Фолбэк «не удалять прошлый JSON при сбое» — на уровне workflow: push `catalog` только при exit 0 и 4 непустых обязательных фидах; `git commit --allow-empty` → force-push всегда (catalog head двигается каждый прогон, releases/ меняется при изменении контента).
 - `tmdb: matched N/M` + `tmdb: calls/accepted` + `rutor categories:` + `feed X: N raw rows (sources: ...)` — в логе раннера (Actions UI; artifact catalog-counts: items/tmdb_gt0/countries на фид, retention 14д).
-- Секции: фильмы-фид = id-сет категории 1 (rss) × HTML-строки; неверный маппинг виден в логе (первые title фидов + counts) и чинится одной env-строкой, не коммитом.
+- Секции: рез по rss-категории убран — фид = полный `/browse`-листинг (одинаков для всех slug), секции режет клиент по `media_type`/`quality`/`voice`; `rss.php?category` остался только для `name_rss`/`date_rss` (чистый rss title поднимает TMDB id>0). `RUTOR_CATEGORY_<FEED>` теперь выбирает rss для обогащения, не фильтр.
 
 ## Хостинг и деньги (0 ₽, по ревью)
 
@@ -58,7 +58,7 @@ SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --fe
 
 Сделано в коде (не «фичи», а закрытые пункты — README не был подчищен после коммитов):
 
-1. **Маппинг id→секция** — `RUTOR_CATEGORY_DEFAULTS` (1/4/5/6/7/None/None), env-оверрайд `RUTOR_CATEGORY_<FEED>`, одноразовый `rutor_categories_map()` + лог `rutor %s: category=... rss=... kept=...` (run.py:46-49, 140-184). Доказательство: run9 counts films id>0 прыжок. Готово.
+1. **Секции — без серверного реза** — фид = полный `/browse`-листинг (одинаков для всех slug), секции режет клиент по `media_type`/`quality`/`voice`; `rss.php?category` оставлен только для `name_rss`/`date_rss` (чистый rss title поднимает TMDB id>0); `RUTOR_CATEGORY_<FEED>` выбирает rss обогащения, не фильтр. Правка: `RutorSource.fetch` без `rid in rss`-реза, 4k name-filter убран (run.py:fetch). Готово.
 2. **nnmclub .torrent fetch** — `NnmclubSource.torrent_fetch` + `bdecode`/`torrent_btih_size`, `NNMLUB_TORRENT` дефолт `"1"` (включён даже без env в workflow). Доказательство с раннера: counts artifact `nnmclub_magnet>0` (run9). Осталось не код, а свежий лог-прогон. Готово в коде.
 3. **anime dead-end** — закрыто не «выключением», а заменой: `SOURCES = [RutorSource(), NnmclubSource()]` (aniliberty удалён), anime-фид = rutor секция 7 (`RUTOR_CATEGORY_ANIME=7`). Коммиты `83fd3b1`, `5be02e8`. Готово.
 4. **RU-фильтр «Новинки»** — `countries` из TMDB detail (`tmdb_get("/%s/%d")` → `production_countries`, run.py:255-260); оживает при id>0 — что уже так. Готово.

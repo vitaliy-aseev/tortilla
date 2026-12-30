@@ -228,19 +228,8 @@ class RutorSource:
         browse_url = "%s/browse/%s" % (RUTOR_BASE, RUTOR_BROWSE_SLUGS.get(feed)) if RUTOR_BROWSE_SLUGS.get(feed) else None
         rows = rutor_rows(fetch_text(browse_url, "utf-8")) if browse_url else []
         rss = rutor_rss_ids(cat) if cat else {}
-        if cat:
-            kept = [r for r in rows if r["rid"] in rss]
-            if not kept and rows:
-                kept = rows  # rss present but no overlap: keep all rows (never empty the feed on a bad category id)
-                sys.stderr.write("rutor %s: rss ids did not overlap browse rows (category=%s) — using all rows\n" % (feed, cat))
-            rows = kept
-        if cat and feed == "4k" and not any(r["rid"] in rss for r in rows):
-            # no category id for 4k (8/9/10 empty): best-effort name-filter of the all-listing
-            rows = [r for r in rows if re.search(r"uhd|2160p|4k", r.get("name") or "", re.I)]
-            sys.stderr.write("rutor 4k: no category id, name-filtered to %d rows (uhd/2160p/4k)\n" % len(rows))
-        if feed == "cartoons_tv" and cat and len(rss) == 0:
-            sys.stderr.write("rutor cartoons_tv: category=%s rss empty (env RUTOR_CATEGORY_CARTOONS_TV override)\n" % cat)
-        # mapping self-verify: first rss titles + ids per feed (job log; artifact counts is the machine proof)
+        # NO category cut: emit the full /browse listing; the client sections by media_type/quality/voice.
+        # rss is kept ONLY for name_rss/date_rss enrichment (clean rss title is what lifts TMDB id>0).
         sample = [(t, i) for i, (t, d) in list(rss.items())[:4] if t]
         if sample:
             sys.stderr.write("rutor %s rss sample: %s\n" % (feed, "; ".join("%s[%s]" % (t[:44], i) for t, i in sample)))
@@ -250,8 +239,8 @@ class RutorSource:
         if not self.__class__._CATEGORIES_LOGGED:
             self.__class__._CATEGORIES_LOGGED = True
             cm = rutor_categories_map()
-            sys.stderr.write("rutor categories: %s\n" % (", ".join("%s=%s" % kv for kv in cm.items()) if cm else "unparsed (env RUTOR_CATEGORY_<FEED> map active)"))
-        sys.stderr.write("rutor %s: category=%s rss=%d ids, browse=%d rows, kept=%d\n" % (feed, cat, len(rss), len(rows), sum(1 for r in rows if r["rid"] in rss)))
+            sys.stderr.write("rutor categories: %s\n" % (", ".join("%s=%s" % kv for kv in cm.items()) if cm else "unparsed"))
+        sys.stderr.write("rutor %s: rss=%d ids, browse=%d rows, enriched=%d\n" % (feed, len(rss), len(rows), sum(1 for r in rows if r["rid"] in rss)))
         return rows
 
 # ---- nnmclub: rssd.xml primary (cp1251), .torrent btih/size via download.php?id=
@@ -489,7 +478,8 @@ def build_item(tmdb, torrents, feed_media):
         except ValueError:
             item["release_date"] = tmdb["release_date"]
     for t in torrents:
-        name = t.get("name_rss") or t.get("name") or ""
+        raw = t.get("name") or ""
+        name = t.get("name_rss") or clean_name(raw) or raw
         row = {"name": name, "date": t.get("date_rss") or t.get("date") or "", "magnet": t.get("magnet", ""),
                "size": t.get("size", ""), "upload": t.get("upload", "0"), "download": t.get("download", "0"),
                "source": t.get("source", "?"), "link": t.get("link", "")}
