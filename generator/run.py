@@ -920,7 +920,13 @@ def dedup_torrents(raws):
 def group_key(t, tmdb):
     if tmdb and tmdb.get("id"):
         return "tmdb:%s" % tmdb["id"]
-    return "name:%s" % slugify(t.get("name") or "")
+    btih = t.get("btih")
+    if btih:
+        return "btih:%s" % btih.lower()
+    rid = t.get("rid")
+    if rid:
+        return "rid:%s:%s" % (t.get("source") or "?", rid)
+    return "name:%s|size:%s" % (slugify(t.get("name") or ""), slugify(t.get("size") or ""))
 
 def write_feed(feed, items):
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -1009,6 +1015,18 @@ def main():
             items.append(build_item(g["tmdb"], torrents, FEEDS[feed]["media_type"], item_fields=g["torrents"][0] if g["torrents"] else None))
             if args.limit and len(items) >= args.limit:
                 break
+        # persist TMDB results (_id/_media_type/_countries) back into the rid-DB copies so
+        # save_rid_db carries them into rids.json -> future runs skip TMDB for these rids (only-new).
+        fdb = db.setdefault(feed, {})
+        for t in collected[feed]:
+            rid = t.get("rid")
+            if rid and t.get("_id"):
+                prev = fdb.get(rid, {}) or {}
+                if not prev.get("_id"):
+                    prev["_id"] = t["_id"]
+                    prev["_media_type"] = t.get("_media_type")
+                    prev["_countries"] = t.get("_countries")
+                    fdb[rid] = prev
         path, n = write_feed(feed, items)
         produced.append((path, n))
         if n == 0 and not FEEDS[feed]["optional"]:
