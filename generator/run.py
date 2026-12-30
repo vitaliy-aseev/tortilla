@@ -54,28 +54,22 @@ _BROWSE_FULL = None
 _BROWSE_BY_SLUG = {}
 
 def rutor_browse_full(slug="films"):
-    """Full rutor catalog rows (all pages, dedup by rid). Sweeps multiple listing URL families
-    (/browse/<slug>, /browse root, /search/<cat>/0/0/0, /search/0/0/0/0) so the runner picks whichever
-    exposes the full historical catalog (live Num = ~923 rutor movies across id span 1034304..1121138,
-    not just the ~262 'recent' /browse window)."""
+    """Full rutor catalog rows (all pages, dedup by rid). Sweeps listing URL families; page 1 uses the
+    bare family URL (no trailing page number — rutor /browse/<slug>/1 is empty, /browse/<slug> is page 1),
+    pages 2..N append /<page>. Families: /browse/<slug>, /browse root, /search/<cat>/0/0/0, /search/0/0/0/0.
+    Union rids so the runner picks whichever exposes the full historical catalog (live Num ~923 rutor rids
+    across span 1034304..1121138, not the ~262 'recent' /browse window)."""
     global _BROWSE_FULL
     if _BROWSE_FULL is not None:
         return _BROWSE_FULL
     listing, seen = {}, set()
-    cats = [1, 4, 5, 6, 7]
-    templates = ["%s/browse/films/%d", "%s/browse/%d"]
-    for c in cats:
-        templates.append("%s/search/%d/0/0/0/%d" % (RUTOR_BASE, c))
-    templates.append("%s/search/0/0/0/0/%d")
-    for tpl in templates:
-        base = tpl.split("%d")[0] if "%d" in tpl else tpl
+    families = [RUTOR_BASE + "/browse/films", RUTOR_BASE + "/browse"]
+    for c in [1, 4, 5, 6, 7]:
+        families.append(RUTOR_BASE + "/search/%d/0/0/0" % c)
+    families.append(RUTOR_BASE + "/search/0/0/0/0")
+    for base in families:
         for page in range(1, 41):
-            try:
-                url = tpl % page if ("%s" not in tpl) else (tpl.replace("%s", RUTOR_BASE) % page)
-            except Exception:
-                url = (tpl % page) if "%s" not in tpl else None
-            if not url:
-                break
+            url = base if page == 1 else base + "/" + str(page)
             rows = rutor_rows(fetch_text(url, "utf-8"))
             if not rows:
                 break
