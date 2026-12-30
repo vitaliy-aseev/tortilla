@@ -50,16 +50,15 @@ RUTOR_CATEGORY_DEFAULTS = {
 RUTOR_BROWSE_SLUGS = {"movies": "films", "tv": "serials", "cartoons": "mult",
                       "cartoons_tv": "cartoons", "anime": "anime", "4k": "4k", "legends": None}
 # /browse/<slug> returns the SAME listing for any slug -> paginate once per run, reuse across feeds.
-_BROWSE_FULL = None
+_BROWSE_BY_SLUG = {}
 
-def rutor_browse_full():
-    """Full /browse listing (all pages, dedup by rid), built once per run (slugs identical)."""
-    global _BROWSE_FULL
-    if _BROWSE_FULL is not None:
-        return _BROWSE_FULL
+def rutor_browse_full(slug="films"):
+    """Full /browse/<slug> listing (all pages, dedup by rid), cached per slug (slugs may differ on deep pages)."""
+    if slug in _BROWSE_BY_SLUG:
+        return _BROWSE_BY_SLUG[slug]
     listing, seen = {}, set()
     for page in range(1, 41):
-        url = "%s/browse/films/%d" % (RUTOR_BASE, page)
+        url = "%s/browse/%s/%d" % (RUTOR_BASE, slug, page)
         rows = rutor_rows(fetch_text(url, "utf-8"))
         if not rows:
             break
@@ -71,7 +70,7 @@ def rutor_browse_full():
                 added += 1
         if added == 0:
             break
-    _BROWSE_FULL = listing
+    _BROWSE_BY_SLUG[slug] = listing
     return listing
 
 FEEDS = {
@@ -311,33 +310,21 @@ class RutorSource:
         if not self.enabled:
             return []
         cat = self.category_for(feed)
-        # /browse/<slug> identical for all slugs -> full paginated listing built ONCE per run
-        listing = rutor_browse_full()
-        browse_url = None  # per-feed browse no longer fetched; shared full listing used
-        # section membership = full rss.php?category=<id> id-set (clean titles). live Num sections this way;
-        # volume = full rss set joined to paginated listing (NOT one /browse-page intersection — that gave 171).
+        # /browse/<slug> full paginated listing per slug (deep pages may differ -> section by slug, volume full)
+        listing = rutor_browse_full(RUTOR_BROWSE_SLUGS.get(feed) or "films")
+        # section membership: rss.php?category id-set is used ONLY for name_rss/date_rss enrichment (clean titles),
+        # NOT as a volume cap (rss feed caps ~190 and starved the catalog). client sections by media_type/quality/voice.
         rss = rutor_rss_ids(cat) if cat else {}
         out = []
         if cat is None and feed == "4k":
             # no rutor category for 4k (8/9/10 empty): section by uhd quality (300/301/308) over full listing
-            for r in listing.values():
-                if r.get("quality") in (300, 301, 308):
-                    out.append(r)
-        elif rss:
-            for rid, (title, pub) in rss.items():
-                r = listing.get(rid)
-                if r is not None:
-                    r = dict(r)
-                    r["name_rss"] = r.get("name_rss") or title
-                    r["date_rss"] = r.get("date_rss") or pub
-                    out.append(r)
-                else:
-                    # section member without a /browse listing row: emit clean rss title, empty fields
-                    out.append({"rid": rid, "name": title, "date": pub, "magnet": "", "size": "", "upload": "0",
-                                "download": "0", "source": "Rutor", "link": "/torrent/%s/" % rid,
-                                "quality": None, "voice": None, "btih": "", "name_rss": title, "date_rss": pub})
-        elif listing:
-            out = list(listing.values())  # rss empty: never empty the feed, emit full listing
+            out = [r for r in listing.values() if r.get("quality") in (300, 301, 308)]
+        else:
+            out = list(listing.values())
+        for r in out:
+            if r["rid"] in rss:
+                r["name_rss"] = r.get("name_rss") or rss[r["rid"]][0]
+                r["date_rss"] = r.get("date_rss") or rss[r["rid"]][1]
         seen, dedup = set(), []
         for r in out:
             if r["rid"] in seen:
