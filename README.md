@@ -42,9 +42,9 @@ SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --fe
 
 ## Хостинг и деньги (0 ₽, по ревью)
 
-- Код: приватный репо tortilla (DMCA-поверхность: скрейпер не наружу). JSON: **Cloudflare Pages free** (приватный репо ок; GH Pages бесплатный только для публичного — оговорка принята). Catalog force-push в ветку `catalog` (история не растёт — allow-empty commit, контент меняется при изменении), `tmdb-cache` — `actions/cache` (`tmdb-cache-v2.json`, ключ v2 — v1 full-name False-кэш травил v2: run5 0/1679), не коммит.
+- Код: публичный репо tortilla (генератор; скрейпер выполняется только на GH runner — наружу не торчит). JSON: **GitHub Pages tortilla** — ветка `catalog`, корень `/`, `.nojekyll` (raw-serve gzip-`.json`); URL `https://vitaliy-aseev.github.io/tortilla/releases/<feed>_id.json`. Бесплатно (публичный репо), домен и CF-аккаунт не нужны; ежедневный force-push `catalog` (08:00 UTC + dispatch) сам триггерит redeploy Pages. Включение разовое: Settings → Pages → Source: branch `catalog`, folder `/ (root)` — PAT не имеет `pages:write`, поэтому один клик руками (API вернул 403).
 - TMDB: свой ключ (бесплатный, 40 req/10с; **v3-строка в `?api_key=` — `TMDB_KEY` env fallback `TMDB`; v4-JWT на `/3/*` даёт 401, не нужен**; имя секрета Actions = `TMDB` — подтверждено: 14 id>0 в каталоге run7/8, `tmdb 401: key rejected` в логе отсутствует; 1% = потолок микса секций, не ключ/матчер).
-- NumHome URL-константа `ReleasesFeed` зашита в клиенте — после переезда CF Pages домен (путь `/releases/<feed>_id.json` совпадает — меняется только домен; `releases/` уже лежит на `catalog` и обновляется ежедневно 08:00 UTC + dispatch). Клиент дёргает фиды на reloadAll (старт/<60с) — нужен кэш 24ч + conditional GET (Pages отдаёт ETag/Last-Modified).
+- NumHome URL-константа `ReleasesFeed` зашита в клиенте — после переезда на GH Pages домен tortilla (путь `/releases/<feed>_id.json` совпадает — меняется только домен; `releases/` уже лежит на `catalog` и обновляется ежедневно 08:00 UTC + dispatch). Клиент дёргает фиды на reloadAll (старт/<60с) — нужен кэш 24ч + conditional GET (Pages отдаёт ETag/Last-Modified).
 
 ## Статус (29.12, проверено фактами, не ощущениями)
 
@@ -68,4 +68,4 @@ SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --fe
 
 Открыто:
 
-8. **Клиент: константа ReleasesFeed → CF Pages домен** — живёт в клиентском репозитории `num-launcher` (НЕ tortilla; в src mvp-worktree `ReleasesFeed`/`pages.dev`/`yourok` не найдены). Путь `/releases/<feed>_id.json` совпадает — меняется только домен. TMDB secret подтверждён — не трогать; CF Pages на `catalog` — CF-аккаунт (releases/ уже ждёт: `https://<site>.pages.dev/releases/movies_id.json`).
+8. **Клиент: константа ReleasesFeed → GH Pages домен tortilla** — живёт в клиентском репозитории `num-launcher` (НЕ tortilla; в src mvp-worktree `ReleasesFeed`/`pages.dev`/`yourok` не найдены). URL: `https://vitaliy-aseev.github.io/tortilla/releases/<feed>_id.json` (ветка `catalog`, корень `/`, `.nojekyll`; gzip-байты под расширением `.json`, клиент проверяет сигнатуру gzip). Путь совпадает — меняется только домен. TMDB secret подтверждён — не трогать; включение Pages — Settings → Pages → branch `catalog` / (один раз, PAT не умеет `pages:write`).
