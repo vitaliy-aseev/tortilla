@@ -819,13 +819,25 @@ def save_cache(cache):
 RID_DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rids.json")
 
 def load_rid_db():
-    """Persisted rid->row DB (repo root rids.json): tortilla's OWN accumulated history (like Num's index), so volume
-    grows run-over-run instead of being reset by the daily catalog force-push."""
-    try:
-        with open(RID_DB_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
+    """Persisted rid->row DB (repo root rids.json): tortilla's OWN accumulated history. Try repo-root
+    (via __file__), cwd, and repo-root via __file__ realpath; log which path loaded + counts (runner log)."""
+    tried = []
+    cands = [RID_DB_PATH, "rids.json", os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "rids.json")]
+    for p in dict.fromkeys(cands):
+        if not p:
+            continue
+        tried.append(p)
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                db = json.load(f)
+            if isinstance(db, dict) and db:
+                n = sum(len(v) for v in db.values() if isinstance(v, dict))
+                sys.stderr.write("rid-db loaded: %s (feeds=%d rids=%d)\n" % (p, len(db), n))
+                return db
+        except Exception as e:
+            sys.stderr.write("rid-db skip %s: %s\n" % (p, e))
+    sys.stderr.write("rid-db: no readable rids.json (tried %s) -> starting empty\n" % ", ".join(tried))
+    return {}
 
 def save_rid_db(db):
     try:
