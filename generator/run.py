@@ -50,15 +50,17 @@ RUTOR_CATEGORY_DEFAULTS = {
 RUTOR_BROWSE_SLUGS = {"movies": "films", "tv": "serials", "cartoons": "mult",
                       "cartoons_tv": "cartoons", "anime": "anime", "4k": "4k", "legends": None}
 # /browse/<slug> returns the SAME listing for any slug -> paginate once per run, reuse across feeds.
+_BROWSE_FULL = None
 _BROWSE_BY_SLUG = {}
 
 def rutor_browse_full(slug="films"):
-    """Full /browse/<slug> listing (all pages, dedup by rid), cached per slug (slugs may differ on deep pages)."""
-    if slug in _BROWSE_BY_SLUG:
-        return _BROWSE_BY_SLUG[slug]
+    """Full /browse listing (all pages, dedup by rid). /browse/<slug> is identical for any slug -> built ONCE per run globally."""
+    global _BROWSE_FULL
+    if _BROWSE_FULL is not None:
+        return _BROWSE_FULL
     listing, seen = {}, set()
     for page in range(1, 41):
-        url = "%s/browse/%s/%d" % (RUTOR_BASE, slug, page)
+        url = "%s/browse/films/%d" % (RUTOR_BASE, page)
         rows = rutor_rows(fetch_text(url, "utf-8"))
         if not rows:
             break
@@ -70,7 +72,7 @@ def rutor_browse_full(slug="films"):
                 added += 1
         if added == 0:
             break
-    _BROWSE_BY_SLUG[slug] = listing
+    _BROWSE_FULL = listing
     return listing
 
 FEEDS = {
@@ -249,6 +251,21 @@ def rutor_rss_ids(category_id):
             out[tid] = ((title.group(1).strip() if title else ""), norm_rss_date(pub.group(1) if pub else ""))
     return out
 
+_RUTOR_RSS_UNION_CACHE = None
+
+def rutor_rss_union_ids():
+    """Union of rss.php?category=1..7 id-sets (full rutor universe, not the ~190/feed cap) -> {rid:(title,pub)}."""
+    global _RUTOR_RSS_UNION_CACHE
+    if _RUTOR_RSS_UNION_CACHE is not None:
+        return _RUTOR_RSS_UNION_CACHE
+    union = {}
+    for c in set([1, 4, 5, 6, 7]):
+        for rid, (t, d) in rutor_rss_ids(c).items():
+            if rid not in union:
+                union[rid] = (t, d)
+    _RUTOR_RSS_UNION_CACHE = union
+    return union
+
 def rutor_categories_map():
     """One-shot /categories parse (id->name) for runtime self-verify log."""
     try:
@@ -312,15 +329,22 @@ class RutorSource:
         cat = self.category_for(feed)
         # /browse/<slug> full paginated listing per slug (deep pages may differ -> section by slug, volume full)
         listing = rutor_browse_full(RUTOR_BROWSE_SLUGS.get(feed) or "films")
-        # section membership: rss.php?category id-set is used ONLY for name_rss/date_rss enrichment (clean titles),
-        # NOT as a volume cap (rss feed caps ~190 and starved the catalog). client sections by media_type/quality/voice.
-        rss = rutor_rss_ids(cat) if cat else {}
-        out = []
+        # volume = full /browse listing + UNION of all rss.php?category=1..7 id-sets (full rutor universe,
+        # not the ~190/feed rss cap). rows beyond /browse carry clean rss name_rss (enrichment) + empty fields.
+        # client sections by media_type/quality/voice (per-item).
+        rss = rutor_rss_union_ids()
+        out = list(listing.values())
+        seen = set(r["rid"] for r in out)
+        for rid, (title, pub) in rss.items():
+            if rid in seen:
+                continue
+            out.append({"rid": rid, "name": title, "name_rss": title, "date": pub, "date_rss": pub,
+                        "magnet": "", "size": "", "upload": "0", "download": "0", "source": "Rutor",
+                        "link": "/torrent/%s/" % rid, "quality": None, "voice": None, "btih": ""})
+            seen.add(rid)
         if cat is None and feed == "4k":
-            # no rutor category for 4k (8/9/10 empty): section by uhd quality (300/301/308) over full listing
-            out = [r for r in listing.values() if r.get("quality") in (300, 301, 308)]
-        else:
-            out = list(listing.values())
+            # no rutor category for 4k (8/9/10 empty): section by uhd quality (300/301/308) over full universe
+            out = [r for r in out if r.get("quality") in (300, 301, 308)]
         for r in out:
             if r["rid"] in rss:
                 r["name_rss"] = r.get("name_rss") or rss[r["rid"]][0]
@@ -401,6 +425,50 @@ def nnmclub_torrent_name(size_bytes):
     gb = size_bytes / 1e9
     return ("%.2f GB" % gb).replace(".00 GB", " GB").replace(".0 GB", " GB")
 
+_NNM_RSS_CACHE = {}
+
+def nnm_rss_rows(url, enc="cp1251"):
+    """Parse an nnmclub rss (rssd.xml primary, rssp.xml fallback/union) -> [{row dict}], tolerant + cached per url."""
+    if url in _NNM_RSS_CACHE:
+        return _NNM_RSS_CACHE[url]
+    body = fetch_text(url, enc)
+    out = []
+    if body:
+        items = re.findall(r"<item\b[^>]*>([\s\S]*?)</item>", body)
+        for item in items:
+            title = re.search(r"<title>([^<]+)</title>", item)
+            dl = re.search(r"download\.php\?id=(\d+)", item)
+            vt = re.search(r"viewtopic\.php\?t=(\d+)", item)
+            pub = re.search(r"<pubDate>([^<]+)</pubDate>", item)
+            tid = dl.group(1) if dl else None
+            name = (title.group(1).strip() if title else "").strip()
+            out.append({"source": "NNMClub", "name": name, "name_rss": name,
+                        "date": norm_rss_date(pub.group(1) if pub else ""),
+                        "size": "", "upload": "0", "download": "0", "magnet": "", "btih": "",
+                        "link": "/forum/viewtopic.php?t=%s" % vt.group(1) if vt and vt.group(1) else ("/forum/download.php?id=%s" % tid if tid else ""),
+                        "rid": tid or (vt.group(1) if vt else ""), "quality": None, "voice": None})
+        if not out:
+            # tolerant: pair titles / download ids / viewtopic ids / pubDates across the whole body
+            titles = re.findall(r"<title>([^<]+)</title>", body)
+            ids = re.findall(r"download\.php\?id=(\d+)", body)
+            vts = re.findall(r"viewtopic\.php\?t=(\d+)", body)
+            pubs = re.findall(r"<pubDate>([^<]+)</pubDate>", body)
+            n = max(len(titles), len(ids), len(vts))
+            for i in range(n):
+                name = (titles[i] if i < len(titles) else "").strip()
+                tid = ids[i] if i < len(ids) else (vts[i] if i < len(vts) else "")
+                vt = vts[i] if i < len(vts) else ""
+                pub = pubs[i] if i < len(pubs) else ""
+                if not name and not tid:
+                    continue
+                out.append({"source": "NNMClub", "name": name, "name_rss": name,
+                            "date": norm_rss_date(pub), "size": "", "upload": "0", "download": "0",
+                            "magnet": "", "btih": "",
+                            "link": "/forum/viewtopic.php?t=%s" % vt if vt else ("/forum/download.php?id=%s" % tid if tid else ""),
+                            "rid": tid or vt, "quality": None, "voice": None})
+    _NNM_RSS_CACHE[url] = out
+    return out
+
 class NnmclubSource:
     name = "NNMClub"
     weight = SOURCE_WEIGHT["NNMClub"]
@@ -414,23 +482,18 @@ class NnmclubSource:
     def fetch(self, feed):
         if not self.enabled:
             return []
-        body = fetch_text(self.listing_url(feed), "cp1251") or fetch_text("%s/forum/rssp.xml" % NNMCLUB_BASE, "cp1251")
-        if not body:
-            return []
-        out = []
-        for item in re.findall(r"<item\b[^>]*>([\s\S]*?)</item>", body):
-            title = re.search(r"<title>([^<]+)</title>", item)
-            dl = re.search(r"download\.php\?id=(\d+)", item)
-            vt = re.search(r"viewtopic\.php\?t=(\d+)", item)
-            pub = re.search(r"<pubDate>([^<]+)</pubDate>", item)
-            tid = dl.group(1) if dl else None
-            name = (title.group(1).strip() if title else "").strip()
-            t = {"source": "NNMClub", "name": name, "name_rss": name,
-                 "date": norm_rss_date(pub.group(1) if pub else ""),
-                 "size": "", "upload": "0", "download": "0", "magnet": "", "btih": "",
-                 "link": "/forum/viewtopic.php?t=%s" % vt.group(1) if vt and vt.group(1) else ("/forum/download.php?id=%s" % tid if tid else ""),
-                 "rid": tid or "", "quality": None, "voice": None}
-            if self.torrent_fetch and tid:
+        # rssd.xml primary + rssp.xml union (volume), tolerant parse, cached per url once/run
+        rows = nnm_rss_rows("%s/forum/rssd.xml" % NNMCLUB_BASE) + nnm_rss_rows("%s/forum/rssp.xml" % NNMCLUB_BASE)
+        seen, dedup = set(), []
+        for t in rows:
+            k = t["rid"] or t["name"]
+            if k in seen:
+                continue
+            seen.add(k)
+            dedup.append(t)
+        for t in dedup:
+            tid = t["rid"]
+            if self.torrent_fetch and tid and not t.get("magnet"):
                 if tid not in self._TORRENT_CACHE:
                     time.sleep(0.05)
                     try:
@@ -446,11 +509,11 @@ class NnmclubSource:
                     self._TORRENT_CACHE[tid] = (btih or "", size)
                 btih, size = self._TORRENT_CACHE[tid]
                 if btih:
-                    t["magnet"] = "magnet:?xt=urn:btih:%s&dn=%s&tr=udp://opentor.net:6969&tr=http://retracker.local/announce" % (btih, urllib.parse.quote(name[:120]))
+                    t["magnet"] = "magnet:?xt=urn:btih:%s&dn=%s&tr=udp://opentor.net:6969&tr=http://retracker.local/announce" % (btih, urllib.parse.quote(t["name"][:120]))
                     t["btih"] = btih
                 t["size"] = nnmclub_torrent_name(size)
-            out.append(t)
-        return out
+        sys.stderr.write("nnmclub %s: rssd+rssp=%d rows, dedup=%d\n" % (feed, len(rows), len(dedup)))
+        return dedup
 
 # ---- nnmclub: rssd.xml primary (cp1251), .torrent btih/size via download.php?id=
 
