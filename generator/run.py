@@ -704,6 +704,47 @@ def save_cache(cache):
     except Exception:
         pass
 
+RID_DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rids.json")
+
+def load_rid_db():
+    """Persisted rid->row DB (repo root rids.json): tortilla's OWN accumulated history (like Num's index), so volume
+    grows run-over-run instead of being reset by the daily catalog force-push."""
+    try:
+        with open(RID_DB_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+def save_rid_db(db):
+    try:
+        with open(RID_DB_PATH, "w", encoding="utf-8") as f:
+            json.dump(db, f, ensure_ascii=False)
+    except Exception:
+        pass
+
+def merge_rid_rows(feed, live_rows, db):
+    """Merge live rows into per-feed rid DB (prefer live non-empty fields, keep history). Returns merged rows (full historical)."""
+    fdb = db.setdefault(feed, {})
+    live_by_rid = {}
+    for r in live_rows:
+        rid = r.get("rid")
+        if not rid:
+            continue
+        live_by_rid.setdefault(rid, r)
+    for rid, r in live_by_rid.items():
+        prev = fdb.get(rid, {}) or {}
+        merged = dict(prev)
+        for k in ("name", "name_rss", "date", "date_rss", "magnet", "size", "upload", "download", "source", "link", "btih", "quality", "voice"):
+            v = r.get(k)
+            if v not in (None, "", []):
+                merged[k] = v
+        if r.get("name_rss"):
+            merged["name_rss"] = r["name_rss"]
+        if r.get("date_rss"):
+            merged["date_rss"] = r["date_rss"]
+        fdb[rid] = merged
+    return list(fdb.values())
+
 # ---- assembly ----------------------------------------------------------------
 
 def build_item(tmdb, torrents, feed_media):
@@ -786,6 +827,12 @@ def main():
                 collected[feed].extend(rows)
         sys.stderr.write("feed %s: %d raw rows (sources: %s)\n" % (
             feed, len(collected[feed]), ",".join(sorted({r.get("source") for r in collected[feed]}))))
+
+    db = load_rid_db()
+    for feed in feeds:
+        collected[feed] = merge_rid_rows(feed, collected[feed], db)
+    save_rid_db(db)
+    sys.stderr.write("rid-db feeds: %s\n" % ", ".join("%s=%d" % (f, len(collected[f])) for f in feeds))
 
     tmdb_hits, tmdb_rows = 0, 0
     produced, failed = [], []
