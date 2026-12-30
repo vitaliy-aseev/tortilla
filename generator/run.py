@@ -975,7 +975,7 @@ def main():
         groups = {}
         feed_hits = 0
         for t in rows:
-            tmdb = None if args.dry_run else tmdb_match(t.get("name_rss") or t.get("name") or "", FEEDS[feed]["media_type"])
+            tmdb = None if (args.dry_run or t.get("_id")) else tmdb_match(t.get("name_rss") or t.get("name") or "", FEEDS[feed]["media_type"])
             tmdb_rows += 1
             if tmdb:
                 tmdb_hits += 1
