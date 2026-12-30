@@ -2,12 +2,7 @@
 
 Свой генератор каталога раздач (замена `releases.yourok.ru`) — вне NumHome/YouROK.
 Формат фида **один-в-один** с живым (`movies_id.json`/`tv_id`/`cartoons_id`/
-`cartoons_tv_id` — 4 фида, которые читает клиент; `4k_id`/`anime_id`/`legends_id`
-опциональные, клиент не читает). Без «dual-key» (второй набор полей — формат
-поиска torrs.ru, ленты его не читают). `quality`/`voice` опускаются, когда в
-имени нет сегмента (как в живом фиде). `countries` — из TMDB detail (не из
-search/multi — там их нет; проверено), `id` = TMDB id, `release_date` =
-`dd.MM.yyyy`, `upload`/`download` — строки.
+`cartoons_tv_id` — 4 фида, которые читает клиент; `4k_id`/`anime_id`/`legends_id` опциональные, клиент не читает). TV-клиент читает **только `tv_id.json`** (Num для TV ничего кроме него не выдаёт) — guard и публикация завязаны на tv_id; остальные фиды генерируются, но для TV не потребляются. Без «dual-key» (второй набор полей — формат поиска torrs.ru, ленты его не читают). `quality`/`voice` опускаются, когда в имени нет сегмента (как в живом фиде). `countries` — из TMDB detail (не из search/multi — там их нет; проверено), `id` = TMDB id, `release_date` = `dd.MM.yyyy`, `upload`/`download` — строки.
 
 ## Источники (проверено с GH-раннера 29.12, probe1-6, НЕ с этой RU-сети)
 
@@ -39,7 +34,7 @@ SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --fe
 - `media_type` — per-item: TMDB match приоритетно, иначе эвристика по имени (`S01`/`1x01`/`сезон`/`серия`/`эпизод`/`ep.N` → `tv`, иначе `movie`) — клиент досекает по `media_type`/`quality`/`voice`.
 - Лучше Num: (1) multi-source — поверх каждой секции `nnmclub` (rssd.xml + .torrent btih/size) → больше торрентов/item, Num rutor-only; (2) `name` всегда чистый (`name_rss`/`clean_name`), у Num имя чистое, но tortilla дополнительно quality/voice полями; (3) TMDB id>0 + countries (Num без TMDB-обогащения); (4) секции без cross-contamination.
 - Без `TMDB_KEY` форма валидна, но `id=0`/`countries=[]` (фильтр «Новинки» `["RU"]` не матчится).
-- Фолбэк «не удалять прошлый JSON при сбое» — на уровне workflow: push `catalog` только при exit 0 и 4 непустых обязательных фидах; `git commit --allow-empty` → force-push всегда (catalog head двигается каждый прогон, releases/ меняется при изменении контента).
+- Фолбэк «не удалять прошлый JSON при сбое» — на уровне workflow: push `catalog` только при exit 0 и непустом **`tv_id.json`** (единственный фид, который TV-клиент читает; Num для TV ничего кроме `tv_id.json` не выдаёт). Остальные фиды (movies/cartoons/cartoons_tv/4k/anime/legends) генерируются и gzip'ятся в `releases/`, но guard'ом не блокируют (не TV).
 - `tmdb: matched N/M` + `tmdb: calls/accepted` + `rutor categories:` + `feed X: N raw rows (sources: ...)` — в логе раннера (Actions UI; artifact catalog-counts: items/tmdb_gt0/countries на фид, retention 14д).
 
 ## Хостинг и деньги (0 ₽, по ревью)

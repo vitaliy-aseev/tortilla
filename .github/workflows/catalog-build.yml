@@ -34,7 +34,7 @@ jobs:
       - name: Install deps
         run: pip install -r requirements.txt
 
-      - name: Generate feeds (rutor + nnmclub index, TMDB enrich; exit 1 if 4 required feeds empty)
+      - name: Generate feeds (rutor + nnmclub index, TMDB enrich; exit 1 if the TV feed tv_id is empty)
         env:
           RUTOR_BASE: https://rutor.info
           NNMCLUB_BASE: https://nnmclub.to
@@ -46,7 +46,8 @@ jobs:
         if: success()
         run: |
           set -e
-          for f in movies_id tv_id cartoons_id cartoons_tv_id; do
+          # TV client reads ONLY tv_id.json (Num outputs nothing else the TV consumes); other feeds are non-TV/optional.
+          for f in tv_id; do
             python -c "import json,sys; d=json.load(open('out/'+sys.argv[1]+'.json')); sys.exit(0 if d.get('items') else 1)" "$f" \
               || { echo "EMPTY $f - push skipped, yesterday catalog stays"; exit 1; }
           done
