@@ -35,6 +35,8 @@ SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --fe
 ```
 
 - `--dry-run`: без TMDB/записи (`id=0`, `countries=[]`). `--limit N`: кап строк/фид.
+- Объём: `/browse/<slug>` отдаёт ~250 строк/страницу (один листинг для любого slug) → `RutorSource.fetch` **пагинирует `/browse/<slug>/<page>` до пустой страницы с дедупом по rid** → фид = полный каталог (~920, как live Num), а не одна страница. Рез по rss-категории убран.
+- `media_type` — per-item: TMDB match приоритетно, иначе эвристика по имени (`S01`/`1x01`/`сезон`/`серия`/`эпизод`/`ep.N` → `tv`, иначе `movie`) — клиент режет секции по `media_type`/`quality`/`voice`.
 - Без `TMDB_KEY` форма валидна, но `id=0`/`countries=[]` (фильтр «Новинки» `["RU"]` не матчится).
 - Фолбэк «не удалять прошлый JSON при сбое» — на уровне workflow: push `catalog` только при exit 0 и 4 непустых обязательных фидах; `git commit --allow-empty` → force-push всегда (catalog head двигается каждый прогон, releases/ меняется при изменении контента).
 - `tmdb: matched N/M` + `tmdb: calls/accepted` + `rutor categories:` + `feed X: N raw rows (sources: ...)` — в логе раннера (Actions UI; artifact catalog-counts: items/tmdb_gt0/countries на фид, retention 14д).
