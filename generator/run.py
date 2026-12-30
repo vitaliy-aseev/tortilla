@@ -54,24 +54,39 @@ _BROWSE_FULL = None
 _BROWSE_BY_SLUG = {}
 
 def rutor_browse_full(slug="films"):
-    """Full /browse listing (all pages, dedup by rid). /browse/<slug> is identical for any slug -> built ONCE per run globally."""
+    """Full rutor catalog rows (all pages, dedup by rid). Sweeps multiple listing URL families
+    (/browse/<slug>, /browse root, /search/<cat>/0/0/0, /search/0/0/0/0) so the runner picks whichever
+    exposes the full historical catalog (live Num = ~923 rutor movies across id span 1034304..1121138,
+    not just the ~262 'recent' /browse window)."""
     global _BROWSE_FULL
     if _BROWSE_FULL is not None:
         return _BROWSE_FULL
     listing, seen = {}, set()
-    for page in range(1, 41):
-        url = "%s/browse/films/%d" % (RUTOR_BASE, page)
-        rows = rutor_rows(fetch_text(url, "utf-8"))
-        if not rows:
-            break
-        added = 0
-        for r in rows:
-            if r["rid"] not in seen:
-                seen.add(r["rid"])
-                listing[r["rid"]] = r
-                added += 1
-        if added == 0:
-            break
+    cats = [1, 4, 5, 6, 7]
+    templates = ["%s/browse/films/%d", "%s/browse/%d"]
+    for c in cats:
+        templates.append("%s/search/%d/0/0/0/%d" % (RUTOR_BASE, c))
+    templates.append("%s/search/0/0/0/0/%d")
+    for tpl in templates:
+        base = tpl.split("%d")[0] if "%d" in tpl else tpl
+        for page in range(1, 41):
+            try:
+                url = tpl % page if ("%s" not in tpl) else (tpl.replace("%s", RUTOR_BASE) % page)
+            except Exception:
+                url = (tpl % page) if "%s" not in tpl else None
+            if not url:
+                break
+            rows = rutor_rows(fetch_text(url, "utf-8"))
+            if not rows:
+                break
+            added = 0
+            for r in rows:
+                if r["rid"] not in seen:
+                    seen.add(r["rid"])
+                    listing[r["rid"]] = r
+                    added += 1
+            if added == 0:
+                break
     _BROWSE_FULL = listing
     return listing
 
