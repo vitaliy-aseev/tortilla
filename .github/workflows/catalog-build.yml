@@ -52,10 +52,11 @@ jobs:
           done
           mkdir -p releases
           python -c "import gzip,glob,os; [gzip.open('releases/'+os.path.basename(f),'wt',compresslevel=6).write(open(f,encoding='utf-8').read()) for f in glob.glob('out/*_id.json')]"
+          echo . > .nojekyll
           git config user.name tortilla-agent
           git config user.email tortilla-agent@num-launcher
           git fetch origin catalog || true
           git checkout -B catalog origin/catalog 2>/dev/null || git checkout -b catalog
-          git add releases/*.json
+          git add .nojekyll releases/*.json
           git commit --allow-empty -m "catalog: $(date -u +%F) counts: $(python -c "import json,glob; print({f.split('/')[-1]: len(json.load(open(f))['items']) for f in sorted(glob.glob('out/*_id.json'))})")"
           git push --force origin catalog
