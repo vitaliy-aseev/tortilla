@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""tortilla generator v3: rutor per-section (rss.php?category=<id> id-sets joined
+"""tortilla generator v3.1 (g5c): rutor per-section (rss.php?category=<id> id-sets joined
 with proven HTML-row fields) + nnmclub rssd.xml primary + .torrent magnet/size
 (download.php?id=, minimal bencode, NNMLUB_TORRENT=1) + rutor categories
 self-verify (env map RUTOR_CATEGORY_<FEED>, runtime /categories parse+log) +
