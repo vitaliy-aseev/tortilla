@@ -49,6 +49,30 @@ RUTOR_CATEGORY_DEFAULTS = {
 }
 RUTOR_BROWSE_SLUGS = {"movies": "films", "tv": "serials", "cartoons": "mult",
                       "cartoons_tv": "cartoons", "anime": "anime", "4k": "4k", "legends": None}
+# /browse/<slug> returns the SAME listing for any slug -> paginate once per run, reuse across feeds.
+_BROWSE_FULL = None
+
+def rutor_browse_full():
+    """Full /browse listing (all pages, dedup by rid), built once per run (slugs identical)."""
+    global _BROWSE_FULL
+    if _BROWSE_FULL is not None:
+        return _BROWSE_FULL
+    listing, seen = {}, set()
+    for page in range(1, 41):
+        url = "%s/browse/films/%d" % (RUTOR_BASE, page)
+        rows = rutor_rows(fetch_text(url, "utf-8"))
+        if not rows:
+            break
+        added = 0
+        for r in rows:
+            if r["rid"] not in seen:
+                seen.add(r["rid"])
+                listing[r["rid"]] = r
+                added += 1
+        if added == 0:
+            break
+    _BROWSE_FULL = listing
+    return listing
 
 FEEDS = {
     "movies": {"media_type": "movie", "optional": False},
@@ -287,16 +311,9 @@ class RutorSource:
         if not self.enabled:
             return []
         cat = self.category_for(feed)
-        browse_url = "%s/browse/%s" % (RUTOR_BASE, RUTOR_BROWSE_SLUGS.get(feed)) if RUTOR_BROWSE_SLUGS.get(feed) else None
-        # full /browse listing (all pages) -> {rid: row} for field enrichment (magnet/size/upload/download/link)
-        listing, seen_rid = {}, set()
-        if browse_url:
-            for page in range(1, 41):
-                url = browse_url if page == 1 else browse_url + "/" + str(page)
-                for r in rutor_rows(fetch_text(url, "utf-8")):
-                    if r["rid"] not in seen_rid:
-                        seen_rid.add(r["rid"])
-                        listing[r["rid"]] = r
+        # /browse/<slug> identical for all slugs -> full paginated listing built ONCE per run
+        listing = rutor_browse_full()
+        browse_url = None  # per-feed browse no longer fetched; shared full listing used
         # section membership = full rss.php?category=<id> id-set (clean titles). live Num sections this way;
         # volume = full rss set joined to paginated listing (NOT one /browse-page intersection — that gave 171).
         rss = rutor_rss_ids(cat) if cat else {}
@@ -503,7 +520,7 @@ def tmdb_match(title, media_hint=""):
             continue
         _TMDB_CALLS += 1
         res = None
-        for lang in ("ru", "en", None):
+        for lang in ("ru", "en"):
             if media_hint == "movie":
                 res = tmdb_get("/search/movie", {"query": cand[:200]}, language=lang)
             elif media_hint == "tv":
@@ -517,6 +534,8 @@ def tmdb_match(title, media_hint=""):
             _TMDB_DEBUG_LEFT -= 1
         if not res or not res.get("results"):
             continue
+        cand_accept = None
+        cand_best = None
         for it in res.get("results", []):
             if it.get("media_type") not in ("movie", "tv") and media_hint not in ("movie", "tv"):
                 continue
@@ -532,24 +551,32 @@ def tmdb_match(title, media_hint=""):
             if not strong and not any(x in q for x in low) and not any(x in cand.lower() for x in low):
                 continue
             y = (it.get("release_date") or it.get("first_air_date") or "")[:4]
-            detail = tmdb_get("/%s/%d" % (media, it["id"]), {})
-            countries = [c["iso_3166_1"] for c in (detail or {}).get("production_countries", [])]
-            entry = {"id": it["id"], "media_type": media, "genre_ids": it.get("genre_ids") or [],
+            light = {"id": it["id"], "media_type": media, "genre_ids": it.get("genre_ids") or [],
                      "vote_average": it.get("vote_average") or 0, "vote_count": it.get("vote_count") or 0,
                      "release_date": (it.get("release_date") or it.get("first_air_date") or ""),
-                     "countries": countries}
+                     "countries": []}
             if strong or (year and y and year == y):
-                accept = entry
-                _TMDB_ACCEPTED += 1
-                if _TMDB_DEBUG and _TMDB_DEBUG_LEFT > 0:
-                    sys.stderr.write("tmdb dbg: ACCEPT id=%d media=%s countries=%s match=%s\n" % (it["id"], media, ",".join(countries), "slug" if strong else "year"))
-                    _TMDB_DEBUG_LEFT -= 1
+                cand_accept = (it, media, light)
                 break
-            if best_name is None:
-                best_name = entry
+            if cand_best is None:
+                cand_best = (it, media, light)
+        if cand_accept is not None:
+            it, media, light = cand_accept
+            detail = tmdb_get("/%s/%d" % (media, it["id"]), {})
+            light["countries"] = [c["iso_3166_1"] for c in (detail or {}).get("production_countries", [])]
+            accept = light
+            _TMDB_ACCEPTED += 1
+            if _TMDB_DEBUG and _TMDB_DEBUG_LEFT > 0:
+                sys.stderr.write("tmdb dbg: ACCEPT id=%d media=%s countries=%s match=%s\n" % (it["id"], media, ",".join(light["countries"]), "slug" if strong else "year"))
+                _TMDB_DEBUG_LEFT -= 1
+            break
+        if cand_best is not None and best_name is None:
+            best_name = cand_best[2]
         if accept:
             break
     if accept is None and best_name is not None:
+        detail = tmdb_get("/%s/%d" % (best_name["media_type"], best_name["id"]), {})
+        best_name["countries"] = [c["iso_3166_1"] for c in (detail or {}).get("production_countries", [])]
         accept = best_name
         _TMDB_ACCEPTED += 1
         if _TMDB_DEBUG and _TMDB_DEBUG_LEFT > 0:
