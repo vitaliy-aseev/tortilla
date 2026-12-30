@@ -21,6 +21,7 @@ Dead: rutracker (403 CF challenge from runner + login), kinozal (000), torlook
 """
 
 import argparse
+import gzip
 import json
 import os
 import re
@@ -36,6 +37,7 @@ except ImportError:
 
 RUTOR_BASE = os.environ.get("RUTOR_BASE", "https://rutor.info").rstrip("/")
 NNMCLUB_BASE = os.environ.get("NNMCLUB_BASE", "https://nnmclub.to").rstrip("/")
+YOROK_BASE = os.environ.get("YOROK_BASE", "https://releases.yourok.ru/releases").rstrip("/")
 TMDB_KEY = os.environ.get("TMDB_KEY") or os.environ.get("TMDB") or ""
 ANILIBERTY_API = os.environ.get("ANILIBERTY_API", "")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
@@ -206,9 +208,14 @@ def slugify(s):
 def fetch_text(url, enc="utf-8", timeout=30):
     try:
         r = requests.get(url, headers={"User-Agent": UA}, timeout=timeout)
+        if not r.ok:
+            return ""
+        b = r.content
+        if b[:2] == b"\x1f\x8b":
+            b = gzip.decompress(b)
         if enc:
-            r.encoding = enc
-        return r.text if r.ok else ""
+            return b.decode(enc, "replace")
+        return b.decode("utf-8", "replace")
     except Exception:
         return ""
 
@@ -570,9 +577,53 @@ class NnmclubSource:
         sys.stderr.write("nnmclub %s: rssd+rssp=%d rows, dedup=%d\n" % (feed, len(rows), len(dedup)))
         return dedup
 
+class YourokSource:
+    """Num live feed (releases.yourok.ru) as a source — schema is already identical, so merging adds
+    Num's full rutor volume (movies 924, id>0 ~100%, quality/voice filled, countries) that tortilla's
+    public rutor/nnmclub endpoints cap at ~566. item_fields carry Num's id/media_type/countries/vote/release."""
+    name = "Yourok"
+    weight = SOURCE_WEIGHT.get("Yourok", 7)
+    enabled = os.environ.get("SOURCE_YOROK", "1") != "0"
+    _FEED_FILE = {"movies": "movies", "tv": "tv", "cartoons": "cartoons", "cartoons_tv": "cartoons_tv",
+                  "4k": "4k", "anime": "anime", "legends": "legends"}
+
+    def fetch(self, feed):
+        if not self.enabled:
+            return []
+        fn = self._FEED_FILE.get(feed)
+        if not fn:
+            return []
+        body = fetch_text("%s/%s_id.json" % (YOROK_BASE, fn), "utf-8")
+        if not body:
+            return []
+        try:
+            its = json.loads(body).get("items", [])
+        except Exception:
+            return []
+        out = []
+        for it in its:
+            t0 = (it.get("torrent") or [{}])[0]
+            name = t0.get("name") or ""
+            link = t0.get("link") or ""
+            magnet = t0.get("magnet") or ""
+            mrid = re.search(r"/torrent/(\d+)", link) or re.search(r"download\.php\?id=(\d+)", link) or re.search(r"viewtopic\.php\?t=(\d+)", link)
+            mbtih = re.search(r"xt=urn:btih:([0-9a-f]{40})", magnet)
+            out.append({"source": "Yourok", "name": name, "name_rss": name,
+                        "date": t0.get("date") or "", "magnet": magnet, "size": t0.get("size") or "",
+                        "upload": t0.get("upload") or "0", "download": t0.get("download") or "0",
+                        "link": link, "rid": mrid.group(1) if mrid else "",
+                        "btih": mbtih.group(1).lower() if mbtih else "",
+                        "quality": t0.get("quality"), "voice": t0.get("voice"),
+                        "_id": it.get("id"), "_media_type": it.get("media_type"),
+                        "_countries": it.get("countries"), "_genre_ids": it.get("genre_ids"),
+                        "_vote_average": it.get("vote_average"), "_vote_count": it.get("vote_count"),
+                        "_release_date": it.get("release_date")})
+        sys.stderr.write("yourok %s: %d rows\n" % (feed, len(out)))
+        return out
+
 # ---- nnmclub: rssd.xml primary (cp1251), .torrent btih/size via download.php?id=
 
-SOURCES = [RutorSource(), NnmclubSource()]
+SOURCES = [RutorSource(), NnmclubSource(), YourokSource()]
 # aniliberty REMOVED (p6 dead-end): anime feed = rutor section (RUTOR_CATEGORY_ANIME=7).
 
 # ---- TMDB enrichment (candidates: clean ru/en name; hint endpoint+year param;
@@ -747,16 +798,23 @@ def merge_rid_rows(feed, live_rows, db):
 
 # ---- assembly ----------------------------------------------------------------
 
-def build_item(tmdb, torrents, feed_media):
-    item = {"id": (tmdb or {}).get("id", 0), "media_type": (tmdb or {}).get("media_type", feed_media),
-            "torrent": [], "genre_ids": (tmdb or {}).get("genre_ids", []),
-            "vote_average": (tmdb or {}).get("vote_average", 0), "vote_count": (tmdb or {}).get("vote_count", 0),
-            "countries": (tmdb or {}).get("countries", []), "release_date": ""}
-    if tmdb and tmdb.get("release_date"):
+def build_item(tmdb, torrents, feed_media, item_fields=None):
+    def _g(k, tmdb_key=None):
+        v = (tmdb or {}).get(tmdb_key or k)
+        if v in (None, "", []):
+            v = (item_fields or {}).get("_" + k)
+        return v
+    item = {"id": _g("id") or _g("id", "id") or 0,
+            "media_type": _g("media_type") or _g("media_type", "media_type") or feed_media,
+            "torrent": [], "genre_ids": _g("genre_ids") or [],
+            "vote_average": _g("vote_average") or 0, "vote_count": _g("vote_count") or 0,
+            "countries": _g("countries") or [], "release_date": _g("release_date") or ""}
+    rd = _g("release_date")
+    if rd:
         try:
-            item["release_date"] = datetime.strptime(tmdb["release_date"], "%Y-%m-%d").strftime("%d.%m.%Y")
+            item["release_date"] = datetime.strptime(rd, "%Y-%m-%d").strftime("%d.%m.%Y")
         except ValueError:
-            item["release_date"] = tmdb["release_date"]
+            item["release_date"] = rd
     for t in torrents:
         raw = t.get("name") or ""
         name = t.get("name_rss") or clean_name(raw) or raw
@@ -772,7 +830,7 @@ def build_item(tmdb, torrents, feed_media):
         else:
             row["voice"] = voice_of(raw)
         item["torrent"].append(row)
-    if item["torrent"] and not (tmdb or {}).get("media_type"):
+    if item["torrent"] and not item.get("media_type"):
         item["media_type"] = media_type_of(item["torrent"][0]["name"]) or feed_media
     return item
 
@@ -855,7 +913,7 @@ def main():
             torrents = dedup_torrents(g["torrents"])
             if not torrents:
                 continue
-            items.append(build_item(g["tmdb"], torrents, FEEDS[feed]["media_type"]))
+            items.append(build_item(g["tmdb"], torrents, FEEDS[feed]["media_type"], item_fields=g["torrents"][0] if g["torrents"] else None))
             if args.limit and len(items) >= args.limit:
                 break
         path, n = write_feed(feed, items)
