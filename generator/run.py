@@ -91,22 +91,40 @@ def quality_of(name):
     if not n:
         return None
     uhd = "uhd" in n or "2160p" in n or "4k" in n
+    hdr = "hdr10" in n or "hdr" in n or "dolby" in n or "dv" in n or "vision" in n
     if "bdremux" in n or "bd-remux" in n or "remux" in n:
-        return 308 if uhd and ("dolby" in n or "dv" in n or "vision" in n) else (307 if uhd else 203)
+        return 308 if uhd and hdr else (307 if uhd else 203)
     if "webrip" in n and uhd:
         return 300
-    if "web-dl" in n or "webdl" in n:
+    if "web-dl" in n or "webdl" in n or "webrip" in n:
         if uhd:
-            return 301 if "hdr10" in n or "hdr" in n else 300
+            return 301 if hdr else 300
         if "1080" in n:
             return 200
-    if "bdrip" in n or "blu-ray" in n or "brrip" in n:
-        return 202 if "hevc" in n or "h265" in n or "x265" in n else (201 if "1080" in n else None)
+        if "720" in n:
+            return 200
+        return 200
+    if "bdrip" in n or "blu-ray" in n or "blu ray" in n or "brrip" in n or "bdr" in n:
+        if uhd:
+            return 301 if hdr else 300
+        if "1080" in n:
+            return 202 if "hevc" in n or "h265" in n or "x265" in n else 201
+        if "720" in n:
+            return 200
+        return 201
+    if "dvdrip" in n or "satrip" in n or "hdrip" in n:
+        return 200
+    if "screener" in n or "ts" in n or "cam" in n or "telesync" in n:
+        return 100
+    if "1080" in n or "720" in n or "2160p" in n or "uhd" in n or "4k" in n:
+        return 300 if uhd else 200
+    if "flac" in n or "mp3" in n:
+        return 200
     return None
 
 def voice_of(name):
     n = name.lower() if name else ""
-    if re.search(r"(?:^|\|)\s*d\b", n) or "дубляж" in n or "dubbing" in n:
+    if re.search(r"(?:^|[|])\s*d\b", n) or "дубляж" in n or "dubbing" in n or "dub" in n:
         return 300
     if "sub" in n or "субтитр" in n:
         return 1
@@ -121,9 +139,11 @@ def clean_name(title):
 
 def candidates_from_name(title):
     out, q = [], title.strip()
+    if q and q.lower() not in [x.lower() for x in out]:
+        out.append(q)
     parts = re.split(r"\s*/\s*", q, maxsplit=1)
     ru = clean_name(parts[0])
-    if ru:
+    if ru and ru.lower() not in [x.lower() for x in out]:
         out.append(ru)
     if len(parts) > 1:
         en = clean_name(parts[1])
@@ -444,13 +464,15 @@ _TMDB_CALLS = 0
 _TMDB_ACCEPTED = 0
 _TMDB_DEBUG_LEFT = 20
 
-def tmdb_get(path, params):
+def tmdb_get(path, params, language="ru"):
     global _TMDB_401_LOGGED
     if not TMDB_KEY:
         return None
+    base = {**params, "api_key": TMDB_KEY}
+    if language:
+        base["language"] = language
     try:
-        r = requests.get("https://api.themoviedb.org/3" + path,
-                         params={**params, "api_key": TMDB_KEY, "language": "ru"},
+        r = requests.get("https://api.themoviedb.org/3" + path, params=base,
                          headers={"User-Agent": UA}, timeout=20)
         time.sleep(0.3)
         if r.status_code == 429:
@@ -481,12 +503,15 @@ def tmdb_match(title, media_hint=""):
             continue
         _TMDB_CALLS += 1
         res = None
-        if media_hint == "movie":
-            res = tmdb_get("/search/movie", {"query": cand[:200]})
-        elif media_hint == "tv":
-            res = tmdb_get("/search/tv", {"query": cand[:200]})
-        else:
-            res = tmdb_get("/search/multi", {"query": cand[:200]})
+        for lang in ("ru", "en", None):
+            if media_hint == "movie":
+                res = tmdb_get("/search/movie", {"query": cand[:200]}, language=lang)
+            elif media_hint == "tv":
+                res = tmdb_get("/search/tv", {"query": cand[:200]}, language=lang)
+            else:
+                res = tmdb_get("/search/multi", {"query": cand[:200]}, language=lang)
+            if res and res.get("results"):
+                break
         if _TMDB_DEBUG and _TMDB_DEBUG_LEFT > 0:
             sys.stderr.write("tmdb dbg: name=%r cand=%r hits=%d\n" % (title[:50], cand[:60], len(res.get("results", [])) if res else 0))
             _TMDB_DEBUG_LEFT -= 1
@@ -501,7 +526,10 @@ def tmdb_match(title, media_hint=""):
             names = [it.get("title") or "", it.get("name") or "",
                      it.get("original_title") or "", it.get("original_name") or ""]
             low = [x.lower() for x in names if x]
-            if not any(x in q for x in low) and not any(x in cand.lower() for x in low):
+            sns = [slugify(x) for x in names if x]
+            sc = slugify(cand)
+            strong = bool(sc) and any(sc == sn or sc in sn for sn in sns)
+            if not strong and not any(x in q for x in low) and not any(x in cand.lower() for x in low):
                 continue
             y = (it.get("release_date") or it.get("first_air_date") or "")[:4]
             detail = tmdb_get("/%s/%d" % (media, it["id"]), {})
@@ -510,11 +538,11 @@ def tmdb_match(title, media_hint=""):
                      "vote_average": it.get("vote_average") or 0, "vote_count": it.get("vote_count") or 0,
                      "release_date": (it.get("release_date") or it.get("first_air_date") or ""),
                      "countries": countries}
-            if year and y and year == y:
+            if strong or (year and y and year == y):
                 accept = entry
                 _TMDB_ACCEPTED += 1
                 if _TMDB_DEBUG and _TMDB_DEBUG_LEFT > 0:
-                    sys.stderr.write("tmdb dbg: ACCEPT id=%d media=%s countries=%s\n" % (it["id"], media, ",".join(countries)))
+                    sys.stderr.write("tmdb dbg: ACCEPT id=%d media=%s countries=%s match=%s\n" % (it["id"], media, ",".join(countries), "slug" if strong else "year"))
                     _TMDB_DEBUG_LEFT -= 1
                 break
             if best_name is None:
@@ -564,8 +592,12 @@ def build_item(tmdb, torrents, feed_media):
                "source": t.get("source", "?"), "link": t.get("link", "")}
         if t.get("quality") is not None:
             row["quality"] = t["quality"]
+        else:
+            row["quality"] = quality_of(raw)
         if t.get("voice") is not None:
             row["voice"] = t["voice"]
+        else:
+            row["voice"] = voice_of(raw)
         item["torrent"].append(row)
     if item["torrent"] and not (tmdb or {}).get("media_type"):
         item["media_type"] = media_type_of(item["torrent"][0]["name"]) or feed_media
