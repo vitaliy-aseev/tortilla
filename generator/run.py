@@ -134,6 +134,14 @@ def candidates_from_name(title):
         out.append(full)
     return out
 
+def media_type_of(title):
+    """Infer movie/tv from name when TMDB gave no media_type (client sections by this)."""
+    n = (title or "").lower()
+    if (re.search(r"\bs\d{1,2}\b", n) or re.search(r"\d{1,2}x\d{2}", n)
+            or "сезон" in n or "серия" in n or "эпизод" in n or re.search(r"\bep\.?\s*\d", n)):
+        return "tv"
+    return None
+
 def year_from_name(title):
     m = re.findall(r"\((19|20)\d{2}\)", title)
     return m[-1] if m else ""
@@ -226,7 +234,23 @@ class RutorSource:
             return []
         cat = self.category_for(feed)
         browse_url = "%s/browse/%s" % (RUTOR_BASE, RUTOR_BROWSE_SLUGS.get(feed)) if RUTOR_BROWSE_SLUGS.get(feed) else None
-        rows = rutor_rows(fetch_text(browse_url, "utf-8")) if browse_url else []
+        # PAGINATE /browse/<slug>/<page>: one page is ~250 rows, the full catalog is ~920.
+        # Accumulate unique rows by rid across pages until a page returns nothing.
+        rows, seen_rid = [], set()
+        if browse_url:
+            for page in range(1, 41):
+                url = browse_url if page == 1 else browse_url + "/" + str(page)
+                page_rows = rutor_rows(fetch_text(url, "utf-8"))
+                if not page_rows:
+                    break
+                added = 0
+                for r in page_rows:
+                    if r["rid"] not in seen_rid:
+                        seen_rid.add(r["rid"])
+                        rows.append(r)
+                        added += 1
+                if added == 0:
+                    break
         rss = rutor_rss_ids(cat) if cat else {}
         # NO category cut: emit the full /browse listing; the client sections by media_type/quality/voice.
         # rss is kept ONLY for name_rss/date_rss enrichment (clean rss title is what lifts TMDB id>0).
@@ -488,6 +512,8 @@ def build_item(tmdb, torrents, feed_media):
         if t.get("voice") is not None:
             row["voice"] = t["voice"]
         item["torrent"].append(row)
+    if item["torrent"] and not (tmdb or {}).get("media_type"):
+        item["media_type"] = media_type_of(item["torrent"][0]["name"]) or feed_media
     return item
 
 def dedup_torrents(raws):
