@@ -56,33 +56,25 @@ _BROWSE_FULL = None
 _BROWSE_BY_SLUG = {}
 
 def rutor_browse_full(slug="films"):
-    """Full rutor catalog rows (all pages, dedup by rid). Sweeps listing URL families; page 1 uses the
-    bare family URL (no trailing page number — rutor /browse/<slug>/1 is empty, /browse/<slug> is page 1),
-    pages 2..N append /<page>. Families: /browse/<slug>, /browse root, /search/<cat>/0/0/0, /search/0/0/0/0.
-    Union rids so the runner picks whichever exposes the full historical catalog (live Num ~923 rutor rids
-    across span 1034304..1121138, not the ~262 'recent' /browse window)."""
+    """Full /browse/<slug> listing (all pages, dedup by rid). /browse identical for any slug -> one slug only, cap 10 pages (fail-fast on empty page)."""
     global _BROWSE_FULL
     if _BROWSE_FULL is not None:
         return _BROWSE_FULL
     listing, seen = {}, set()
-    families = [RUTOR_BASE + "/browse/films", RUTOR_BASE + "/browse"]
-    for c in [1, 4, 5, 6, 7]:
-        families.append(RUTOR_BASE + "/search/%d/0/0/0" % c)
-    families.append(RUTOR_BASE + "/search/0/0/0/0")
-    for base in families:
-        for page in range(1, 41):
-            url = base if page == 1 else base + "/" + str(page)
-            rows = rutor_rows(fetch_text(url, "utf-8"))
-            if not rows:
-                break
-            added = 0
-            for r in rows:
-                if r["rid"] not in seen:
-                    seen.add(r["rid"])
-                    listing[r["rid"]] = r
-                    added += 1
-            if added == 0:
-                break
+    slug = RUTOR_BROWSE_SLUGS.get("movies")  # listing identical for any slug -> single slug
+    for page in range(1, 11):
+        url = "%s/browse/%s" % (RUTOR_BASE, slug) if page == 1 else "%s/browse/%s/%d" % (RUTOR_BASE, slug, page)
+        rows = rutor_rows(fetch_text(url, "utf-8"))
+        if not rows:
+            break
+        added = 0
+        for r in rows:
+            if r["rid"] not in seen:
+                seen.add(r["rid"])
+                listing[r["rid"]] = r
+                added += 1
+        if added == 0:
+            break
     _BROWSE_FULL = listing
     return listing
 
@@ -224,7 +216,9 @@ def year_from_name(title):
 def slugify(s):
     return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
 
-def fetch_text(url, enc="utf-8", timeout=30):
+def fetch_text(url, enc="utf-8", timeout=8):
+    """Fetch url text; gunzip if 1f8b. Short timeout (8s) = fail-fast on blocked hosts (rutor/nnmclub/yourok
+    unreachable from this machine/runner), so a dead host costs ~8s not 30s per URL."""
     try:
         r = requests.get(url, headers={"User-Agent": UA}, timeout=timeout)
         if not r.ok:
@@ -318,7 +312,7 @@ def rutor_rss_union_ids():
 def rutor_categories_map():
     """One-shot /categories parse (id->name) for runtime self-verify log."""
     try:
-        body = fetch_text("%s/categories" % RUTOR_BASE, "utf-8", timeout=20)
+        body = fetch_text("%s/categories" % RUTOR_BASE, "utf-8", timeout=8)
     except Exception:
         return {}
     out = {}
@@ -575,9 +569,9 @@ class NnmclubSource:
     def fetch(self, feed):
         if not self.enabled:
             return []
-        # rssd.xml primary + rssp.xml union (volume), tolerant parse, cached per url once/run
-        # + viewforum page-by-page ("parse differently") as an extra row source if rssd is blocked on the runner
-        rows = nnm_rss_rows("%s/forum/rssd.xml" % NNMCLUB_BASE) + nnm_rss_rows("%s/forum/rssp.xml" % NNMCLUB_BASE) + nnm_viewforum_rows()
+        # rssd.xml primary + rssp.xml union (volume), tolerant parse, cached per url once/run.
+        # viewforum battery removed: nnmclub blocked on runner (0 rows, pure timeout cost).
+        rows = nnm_rss_rows("%s/forum/rssd.xml" % NNMCLUB_BASE) + nnm_rss_rows("%s/forum/rssp.xml" % NNMCLUB_BASE)
         seen, dedup = set(), []
         for t in rows:
             k = t["rid"] or t["name"]
@@ -591,7 +585,7 @@ class NnmclubSource:
                 if tid not in self._TORRENT_CACHE:
                     time.sleep(0.05)
                     try:
-                        r = requests.get("%s/forum/download.php?id=%s" % (NNMCLUB_BASE, tid), headers={"User-Agent": UA}, timeout=30)
+                        r = requests.get("%s/forum/download.php?id=%s" % (NNMCLUB_BASE, tid), headers={"User-Agent": UA}, timeout=8)
                         if r.ok and r.content[:1] == b"d":
                             btih, size = torrent_btih_size(r.content)
                         else:
@@ -678,8 +672,8 @@ def tmdb_get(path, params, language="ru"):
         base["language"] = language
     try:
         r = requests.get("https://api.themoviedb.org/3" + path, params=base,
-                         headers={"User-Agent": UA}, timeout=20)
-        time.sleep(0.3)
+                         headers={"User-Agent": UA}, timeout=8)
+        time.sleep(0.2)
         if r.status_code == 429:
             time.sleep(2)
             return None
@@ -703,7 +697,7 @@ def tmdb_match(title, media_hint=""):
     accept = None
     best_name = None
     global _TMDB_CALLS, _TMDB_ACCEPTED, _TMDB_DEBUG_LEFT
-    for cand in candidates_from_name(title):
+    for cand in candidates_from_name(title)[:2]:  # max 2 candidates (speed; TMDB rate-limited)
         if not cand:
             continue
         _TMDB_CALLS += 1
