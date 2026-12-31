@@ -44,6 +44,20 @@ jobs:
           cp "$RUNNER_TEMP/tortilla-state/rids.json" rids.json
           cp "$RUNNER_TEMP/tortilla-state/tmdb-cache-v2.json" tmdb-cache-v2.json
           echo "catalog base: $(git rev-parse --short origin/catalog)"
+          python - <<'PY'
+          import gzip, json, os, subprocess
+          prev = {}
+          for feed in ("movies_id", "tv_id", "cartoons_id", "cartoons_tv_id", "4k_id", "anime_id"):
+              raw = subprocess.check_output(["git", "show", "origin/catalog:releases/%s.json" % feed])
+              if raw[:2] == b"\x1f\x8b":
+                  raw = gzip.decompress(raw)
+              items = json.loads(raw).get("items") or []
+              usable = sum(1 for i in items if isinstance(i, dict) and isinstance(i.get("id"), int) and i.get("id") > 0)
+              prev[feed] = {"items": len(items), "usable": usable}
+          with open(os.environ["RUNNER_TEMP"] + "/tortilla-state/prev_counts.json", "w", encoding="utf-8") as f:
+              json.dump(prev, f)
+          print("previous counts:", prev)
+          PY
 
       - name: Generate feeds (rutor + nnmclub + YouROK, TMDB enrich)
         env:
@@ -57,9 +71,10 @@ jobs:
         run: |
           set -euo pipefail
           python - <<'PY'
-          import json, sys
+          import json, os, sys
           feeds = ["movies_id", "tv_id", "cartoons_id", "cartoons_tv_id", "4k_id", "anime_id"]
           errors, summary = [], []
+          prev = json.load(open(os.environ["RUNNER_TEMP"] + "/tortilla-state/prev_counts.json", encoding="utf-8"))
           for feed in feeds:
               try:
                   data = json.load(open("out/" + feed + ".json", encoding="utf-8"))
@@ -75,6 +90,11 @@ jobs:
                   errors.append("%s: duplicate id>0 (%d ids, %d unique)" % (feed, len(ids), len(set(ids))))
               if any(not i.get("torrent") for i in items):
                   errors.append("%s: item without torrents" % feed)
+              old = prev.get(feed, {})
+              for what, now in (("items", len(items)), ("usable", len(ids))):
+                  before = old.get(what, 0)
+                  if before and now < before * 0.8:
+                      errors.append("%s: %s dropped %d -> %d" % (feed, what, before, now))
               summary.append("%s=%d (id>0=%d)" % (feed, len(items), len(ids)))
           print("guard: " + ", ".join(summary))
           if errors:
