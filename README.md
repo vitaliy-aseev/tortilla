@@ -4,6 +4,8 @@
 Формат фида **один-в-один** с живым (`movies_id.json`/`tv_id`/`cartoons_id`/
 `cartoons_tv_id` — 4 фида, которые читает клиент; `4k_id`/`anime_id` опциональные (клиент не читает); `legends_id` убран 30.12 (`603a31b`) — был опциональным и не потреблялся (259 = yourok-курируемый сид 164 + rutor full-browse дамп без категории + nnmclub keyword-оверматч; 91 кросс-фид дубль yourok-двойной категоризации, детали в todo п.10). TV-клиент читает **только `tv_id.json`** (Num для TV ничего кроме него не выдаёт) — guard и публикация завязаны на tv_id; остальные фиды генерируются, но для TV не потребляются. Без «dual-key» (второй набор полей — формат поиска torrs.ru, ленты его не читают). `quality`/`voice` опускаются, когда в имени нет сегмента (как в живом фиде). `countries` — из TMDB detail (не из search/multi — там их нет; проверено), `id` = TMDB id, `release_date` = `dd.MM.yyyy`, `upload`/`download` — строки.
 
+> **Актуально на 31.12.2026.** Верхние разделы README во многом — историческая хроника и могут противоречить коду; актуальные изменения после ревью — в последнем разделе «Исправления по ревью 31.12.2026».
+
 Документация: [docs/TZ-STREAMING-APK.md](docs/TZ-STREAMING-APK.md) — ТЗ «лаунчер + торрент-стриминг + плеер в одном APK» (GPL-3.0-or-later; клиент-лаунчер над фидами tortilla, движок libtorrent4j, плеер libmpv/NanoHTTPD; зафиксирован 30.12, не реализация).
 
 ## Источники (проверено с GH-раннера 29.12, probe1-6, НЕ с этой RU-сети)
@@ -74,3 +76,24 @@ SOURCE_RUTOR=1 SOURCE_NNMCLUB=1 SOURCE_ANILIBERTY=0 python generator/run.py --fe
 Открыто:
 
 8. **Клиент: константа ReleasesFeed → GH Pages домен tortilla** — живёт в клиентском репозитории `num-launcher` (НЕ tortilla; в src mvp-worktree `ReleasesFeed`/`pages.dev`/`yourok` не найдены). URL: `https://vitaliy-aseev.github.io/tortilla/releases/<feed>_id.json` (ветка `catalog`, корень `/`, `.nojekyll`; gzip-байты под расширением `.json`, клиент проверяет сигнатуру gzip). Путь совпадает — меняется только домен. TMDB secret подтверждён — не трогать; включение Pages — Settings → Pages → branch `catalog` / (один раз, PAT не умеет `pages:write`).
+
+## Исправления по ревью 31.12.2026
+
+- `catalog-build.yml` до генератора берёт `rids.json` и `tmdb-cache-v2.json` из
+  `origin/catalog`; `actions/cache` убран (постоянный ключ не обновлялся).
+  Публикация идёт после чистого `git checkout -B catalog origin/catalog`
+  и обычного `git push origin catalog` (без `--force`), поэтому накопленный
+  `rids.json` не сбрасывается на main-версию.
+- Guard проверяет все шесть генерируемых фидов: непустой `items`, отсутствие
+  дублей `id > 0`, наличие хотя бы одной раздачи у каждого item.
+- `group_key` использует сохранённый `_id`, когда TMDB-объект текущего запроса
+  отсутствует → один TMDB id = один item (добавляет второй релиз в `torrent[]`,
+  а не вторую карточку).
+- `save_rid_db(db)` перенесён после TMDB-цикла; в строку сохраняются
+  `_genre_ids/_vote_average/_vote_count/_release_date` (не только `_id`),
+  а `merge_rid_rows` не теряет эти поля у новых строк.
+- `year_from_name` возвращает полный год; перебираются до двух кандидатов имени;
+  негативный TMDB-промах живёт 7 дней и не кэшируется при отсутствии ответа;
+  старые `false` из v2-кэша считаются устаревшими и пробуются снова.
+- `quality`/`voice` не пишутся в torrent, если не определены (как и обещано
+  выше — без `null`).

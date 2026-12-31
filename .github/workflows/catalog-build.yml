@@ -24,17 +24,28 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Cache TMDB id->enrichment (not in repo history)
-        uses: actions/cache@v4
-        with:
-          path: tmdb-cache-v2.json
-          key: tmdb-cache-v2-${{ runner.os }}
-          restore-keys: tmdb-cache-v2-${{ runner.os }}
-
       - name: Install deps
         run: pip install -r requirements.txt
 
-      - name: Generate feeds (rutor + nnmclub index, TMDB enrich; exit 1 if the TV feed tv_id is empty)
+      - name: Regression tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Restore accumulated state from catalog branch
+        run: |
+          set -euo pipefail
+          git fetch origin catalog
+          mkdir -p "$RUNNER_TEMP/tortilla-state"
+          git show origin/catalog:rids.json > "$RUNNER_TEMP/tortilla-state/rids.json"
+          if git cat-file -e origin/catalog:tmdb-cache-v2.json 2>/dev/null; then
+            git show origin/catalog:tmdb-cache-v2.json > "$RUNNER_TEMP/tortilla-state/tmdb-cache-v2.json"
+          else
+            echo '{}' > "$RUNNER_TEMP/tortilla-state/tmdb-cache-v2.json"
+          fi
+          cp "$RUNNER_TEMP/tortilla-state/rids.json" rids.json
+          cp "$RUNNER_TEMP/tortilla-state/tmdb-cache-v2.json" tmdb-cache-v2.json
+          echo "catalog base: $(git rev-parse --short origin/catalog)"
+
+      - name: Generate feeds (rutor + nnmclub + YouROK, TMDB enrich)
         env:
           RUTOR_BASE: https://rutor.info
           NNMCLUB_BASE: https://nnmclub.to
@@ -42,22 +53,56 @@ jobs:
           TMDB_DEBUG: "1"
         run: python generator/run.py --feed all
 
-      - name: Guard + releases/ gzip copy (operator format) + catalog force-push (only success; catalog always updated)
-        if: success()
+      - name: Validate generated feeds
         run: |
-          set -e
-          # TV client reads ONLY tv_id.json (Num outputs nothing else the TV consumes); other feeds are non-TV/optional.
-          for f in tv_id; do
-            python -c "import json,sys; d=json.load(open('out/'+sys.argv[1]+'.json')); sys.exit(0 if d.get('items') else 1)" "$f" \
-              || { echo "EMPTY $f - push skipped, yesterday catalog stays"; exit 1; }
+          set -euo pipefail
+          python - <<'PY'
+          import json, sys
+          feeds = ["movies_id", "tv_id", "cartoons_id", "cartoons_tv_id", "4k_id", "anime_id"]
+          errors, summary = [], []
+          for feed in feeds:
+              try:
+                  data = json.load(open("out/" + feed + ".json", encoding="utf-8"))
+                  items = data.get("items") or []
+              except Exception as e:
+                  errors.append("%s: %s" % (feed, e))
+                  continue
+              ids = [i.get("id") for i in items
+                     if isinstance(i, dict) and isinstance(i.get("id"), int) and i.get("id") > 0]
+              if not items:
+                  errors.append("%s: empty" % feed)
+              if len(ids) != len(set(ids)):
+                  errors.append("%s: duplicate id>0 (%d ids, %d unique)" % (feed, len(ids), len(set(ids))))
+              if any(not i.get("torrent") for i in items):
+                  errors.append("%s: item without torrents" % feed)
+              summary.append("%s=%d (id>0=%d)" % (feed, len(items), len(ids)))
+          print("guard: " + ", ".join(summary))
+          if errors:
+              sys.exit("GUARD FAILED: " + "; ".join(errors))
+          PY
+
+      - name: Publish new snapshot to catalog
+        run: |
+          set -euo pipefail
+          S="$RUNNER_TEMP/tortilla-state"
+          mkdir -p "$S/releases"
+          for f in out/*_id.json; do
+            gzip -9 -c "$f" > "$S/releases/$(basename "$f")"
           done
+          cp rids.json "$S/rids.json.new"
+          cp tmdb-cache-v2.json "$S/tmdb-cache-v2.json.new"
+          # Убираем локальные изменения/untracked-файлы, которые конфликтуют с catalog:
+          # rids.json есть в main, tmdb-cache-v2.json и releases/ есть в catalog.
+          git checkout -- rids.json
+          rm -f tmdb-cache-v2.json
+          git checkout -B catalog origin/catalog
           mkdir -p releases
-          python -c "import gzip,glob,os; [gzip.open('releases/'+os.path.basename(f),'wt',compresslevel=6).write(open(f,encoding='utf-8').read()) for f in glob.glob('out/*_id.json')]"
-          echo . > .nojekyll
+          cp "$S/rids.json.new" rids.json
+          cp "$S/tmdb-cache-v2.json.new" tmdb-cache-v2.json
+          cp "$S"/releases/*.json releases/
+          touch .nojekyll
           git config user.name tortilla-agent
           git config user.email tortilla-agent@num-launcher
-          git fetch origin catalog || true
-          git checkout -B catalog origin/catalog 2>/dev/null || git checkout -b catalog
           git add .nojekyll rids.json tmdb-cache-v2.json releases/*.json
           git commit --allow-empty -m "catalog: $(date -u +%F) counts: $(python -c "import json,glob; print({f.split('/')[-1]: len(json.load(open(f))['items']) for f in sorted(glob.glob('out/*_id.json'))})")"
-          git push --force origin catalog
+          git push origin catalog

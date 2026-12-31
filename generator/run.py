@@ -231,7 +231,7 @@ def feed_for_row(name):
     return feeds
 
 def year_from_name(title):
-    m = re.findall(r"\((19|20)\d{2}\)", title)
+    m = re.findall(r"\(((?:19|20)\d{2})\)", title)
     return m[-1] if m else ""
 
 def slugify(s):
@@ -717,19 +717,26 @@ def tmdb_get(path, params, language="ru"):
     return None
 
 _TMDB_CACHE = {}
+_TMDB_MISS_TTL = 7 * 24 * 3600  # промах не вечный: временный сбой сети можно повторить через неделю
 
 def tmdb_match(title, media_hint=""):
     if not TMDB_KEY or not title:
         return None
     q = title.strip().lower()
     key = "tmdb:" + title
-    if key in _TMDB_CACHE:
-        return _TMDB_CACHE[key] or None
+    cached = _TMDB_CACHE.get(key)
+    if isinstance(cached, dict):
+        if not cached.get("_miss"):
+            return cached
+        if time.time() - float(cached.get("_at") or 0) < _TMDB_MISS_TTL:
+            return None
+    # bool False из старого кэша v2 считаем устаревшим промахом и пробуем снова
     year = year_from_name(title)
     accept = None
     best_name = None
+    got_response = False
     global _TMDB_CALLS, _TMDB_ACCEPTED, _TMDB_DEBUG_LEFT
-    for cand in candidates_from_name(title)[:1]:  # 1 candidate (speed; TMDB is the run-time pole: 2lang x 2cand ~2400 calls)
+    for cand in candidates_from_name(title)[:2]:  # сырое имя + очищенное; остальные кандидаты — резерв
         if not cand:
             continue
         _TMDB_CALLS += 1
@@ -743,6 +750,8 @@ def tmdb_match(title, media_hint=""):
                 res = tmdb_get("/search/multi", {"query": cand[:200]}, language=lang)
             if res and res.get("results"):
                 break
+        if res is not None:
+            got_response = True
         if _TMDB_DEBUG and _TMDB_DEBUG_LEFT > 0:
             sys.stderr.write("tmdb dbg: name=%r cand=%r hits=%d\n" % (title[:50], cand[:60], len(res.get("results", [])) if res else 0))
             _TMDB_DEBUG_LEFT -= 1
@@ -796,7 +805,11 @@ def tmdb_match(title, media_hint=""):
         if _TMDB_DEBUG and _TMDB_DEBUG_LEFT > 0:
             sys.stderr.write("tmdb dbg: ACCEPT-NOYEAR id=%d media=%s countries=%s\n" % (accept["id"], accept["media_type"], ",".join(accept["countries"])))
             _TMDB_DEBUG_LEFT -= 1
-    _TMDB_CACHE[key] = accept or False
+    if accept:
+        _TMDB_CACHE[key] = accept
+    elif got_response:
+        _TMDB_CACHE[key] = {"_miss": True, "_at": int(time.time())}
+    # если ответа не было ни на один запрос — не кэшируем: повторим на следующем прогоне
     return accept or None
 
 def load_cache():
@@ -863,6 +876,13 @@ def merge_rid_rows(feed, live_rows, db):
             merged["name_rss"] = r["name_rss"]
         if r.get("date_rss"):
             merged["date_rss"] = r["date_rss"]
+        # TMDB-поля из YouROKSource нельзя терять при первом попадании строки в rid-DB:
+        # иначе следующий прогон пойдёт искать эту же строку в TMDB заново.
+        for k in ("_id", "_media_type", "_countries", "_genre_ids",
+                  "_vote_average", "_vote_count", "_release_date"):
+            v = r.get(k)
+            if v not in (None, "", []):
+                merged[k] = v
         fdb[rid] = merged
     return list(fdb.values())
 
@@ -891,14 +911,12 @@ def build_item(tmdb, torrents, feed_media, item_fields=None):
         row = {"name": name, "date": t.get("date_rss") or t.get("date") or "", "magnet": t.get("magnet", ""),
                "size": t.get("size", ""), "upload": t.get("upload", "0"), "download": t.get("download", "0"),
                "source": t.get("source", "?"), "link": t.get("link", "")}
-        if t.get("quality") is not None:
-            row["quality"] = t["quality"]
-        else:
-            row["quality"] = quality_of(raw)
-        if t.get("voice") is not None:
-            row["voice"] = t["voice"]
-        else:
-            row["voice"] = voice_of(raw)
+        q = t.get("quality") if t.get("quality") is not None else quality_of(raw)
+        v = t.get("voice") if t.get("voice") is not None else voice_of(raw)
+        if q is not None:
+            row["quality"] = q
+        if v is not None:
+            row["voice"] = v
         item["torrent"].append(row)
     if item["torrent"] and not item.get("media_type"):
         item["media_type"] = media_type_of(item["torrent"][0]["name"]) or feed_media
@@ -915,8 +933,9 @@ def dedup_torrents(raws):
     return out
 
 def group_key(t, tmdb):
-    if tmdb and tmdb.get("id"):
-        return "tmdb:%s" % tmdb["id"]
+    tmdb_id = (tmdb or {}).get("id") or t.get("_id")
+    if tmdb_id:
+        return "tmdb:%s" % tmdb_id
     btih = t.get("btih")
     if btih:
         return "btih:%s" % btih.lower()
@@ -980,7 +999,6 @@ def main():
     db = load_rid_db()
     for feed in feeds:
         collected[feed] = merge_rid_rows(feed, collected[feed], db)
-    save_rid_db(db)
     sys.stderr.write("rid-db feeds: %s\n" % ", ".join("%s=%d" % (f, len(collected[f])) for f in feeds))
 
     tmdb_hits, tmdb_rows = 0, 0
@@ -995,11 +1013,15 @@ def main():
             if tmdb:
                 tmdb_hits += 1
                 feed_hits += 1
-                # persist TMDB result into the row so merge_rid_rows carries _id/_media_type/_countries
-                # into rids.json -> future runs skip TMDB for this rid (only-new), not just title-cache.
+                # persist TMDB result into the row so rids.json carries it into the next run
+                # -> future runs skip TMDB for this rid (only-new), not just title-cache.
                 t["_id"] = tmdb.get("id")
                 t["_media_type"] = tmdb.get("media_type")
                 t["_countries"] = tmdb.get("countries")
+                t["_genre_ids"] = tmdb.get("genre_ids")
+                t["_vote_average"] = tmdb.get("vote_average")
+                t["_vote_count"] = tmdb.get("vote_count")
+                t["_release_date"] = tmdb.get("release_date")
             gk = group_key(t, tmdb)
             groups.setdefault(gk, {"tmdb": tmdb, "torrents": []})
             groups[gk]["torrents"].append(t)
@@ -1029,6 +1051,9 @@ def main():
         if n == 0 and not FEEDS[feed]["optional"]:
             failed.append(feed)
         print("wrote %s (%d items)" % (path, n))
+    # ВАЖНО: сохранять rid-DB после TMDB-цикла (раньше save_rid_db стоял до него,
+    # и все найденные _id/_countries терялись при следующем запуске).
+    save_rid_db(db)
     sys.stderr.write("tmdb: calls=%d accepted=%d debug_left=%d\n" % (_TMDB_CALLS, _TMDB_ACCEPTED, _TMDB_DEBUG_LEFT))
 
     if not args.dry_run:
