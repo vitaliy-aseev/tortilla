@@ -3,6 +3,6 @@
  "versionName": "1.8",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
  "size": 48416765,
- "sha256": "a380ff3f3bb3999d2e5d04974f50ff41742e17ba0b3787664cc6ce1b42919b31",
+ "sha256": "28972e1b3320d234840b66cfedc10452be84a18489608671f27565073a6bb1da",
  "notes": "Поток на дедлайнах libtorrent; кэш метаданных и прогрев «Продолжить»; настройки приложения на иконке; логотип; подсветка карточки; фокус на прогресс-баре."
 }
