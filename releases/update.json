@@ -1,8 +1,8 @@
 {
- "versionCode": 2,
- "versionName": "1.1",
+ "versionCode": 3,
+ "versionName": "1.2",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 47639128,
- "sha256": "a0d76fa5e7505871922773ee9e3390d6fd02c2917733b02f9a5be5ec4178f4de",
- "notes": "Кнопка «⬇ Обновление» в шапке. Исправлен растянутый постер без backdrop, runtime-разрешение на файлы, ускорен поиск."
+ "size": 22711983,
+ "sha256": "d05754c0d42e77168196230bdda08fb5bc45c92fe30a61a074122b786c757fb0",
+ "notes": "Размер APK уменьшен вдвое (47.6 → 22.7 МБ): R8 + сжатые нативные библиотеки."
 }
