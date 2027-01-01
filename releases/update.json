@@ -1,8 +1,8 @@
 {
- "versionCode": 11,
- "versionName": "1.10",
+ "versionCode": 12,
+ "versionName": "1.11",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 48416771,
- "sha256": "704637d145dae5d57508b99fb0e120fddd9d9f327e1f66815047e9a0177eb26a",
- "notes": "1.10: фикс навигации по шапке (явная цепочка фокуса, черепаха с первого раза)."
+ "size": 48416754,
+ "sha256": "95304259c597ecfa25295cb8b160ff4bce1f087d3372e2e90e83d5d1845f2bb1",
+ "notes": "1.11: навигация — спуск из шапки возвращает на прежнюю колонку."
 }
