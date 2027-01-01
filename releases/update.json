@@ -1,8 +1,8 @@
 {
- "versionCode": 9,
- "versionName": "1.8",
+ "versionCode": 10,
+ "versionName": "1.9",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 48416765,
- "sha256": "28972e1b3320d234840b66cfedc10452be84a18489608671f27565073a6bb1da",
- "notes": "Поток на дедлайнах libtorrent; кэш метаданных и прогрев «Продолжить»; настройки приложения на иконке; логотип; подсветка карточки; фокус на прогресс-баре."
+ "size": 48416770,
+ "sha256": "1a7a68b23f0f1dbe00d39e30fef3583bd06222a7dad95c09cef8107bc1008bc9",
+ "notes": "Версия 1.9 — проверка автообновления (код как 1.8)."
 }
