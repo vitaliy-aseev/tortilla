@@ -1,8 +1,8 @@
 {
- "versionCode": 10,
- "versionName": "1.9",
+ "versionCode": 11,
+ "versionName": "1.10",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 48416770,
- "sha256": "1a7a68b23f0f1dbe00d39e30fef3583bd06222a7dad95c09cef8107bc1008bc9",
- "notes": "Версия 1.9 — проверка автообновления (код как 1.8)."
+ "size": 48416771,
+ "sha256": "704637d145dae5d57508b99fb0e120fddd9d9f327e1f66815047e9a0177eb26a",
+ "notes": "1.10: фикс навигации по шапке (явная цепочка фокуса, черепаха с первого раза)."
 }
