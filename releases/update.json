@@ -1,8 +1,8 @@
 {
- "versionCode": 12,
- "versionName": "1.11",
+ "versionCode": 13,
+ "versionName": "1.12",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 48416754,
- "sha256": "95304259c597ecfa25295cb8b160ff4bce1f087d3372e2e90e83d5d1845f2bb1",
- "notes": "1.11: навигация — спуск из шапки возвращает на прежнюю колонку."
+ "size": 48416763,
+ "sha256": "cdd66e3a968d341b44a1a6994908123f15f6e045bbf50a8a6600ffbf0f2d7522",
+ "notes": "1.12: навигация главного экрана переписана — единый navigate(direction): шапка ↔ ленты, без FocusFinder-цепочек."
 }
