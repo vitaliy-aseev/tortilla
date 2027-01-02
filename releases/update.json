@@ -1,8 +1,8 @@
 {
- "versionCode": 45,
- "versionName": "1.44",
+ "versionCode": 46,
+ "versionName": "1.45",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 46849718,
- "sha256": "3920c4275eb035a5a112d840f6236c27e4edca4d49723fae59f716c662c74982",
- "notes": "1.44: окно настроек при каждом открытии ставит фокус на первый пункт сверху и прокручивается в начало (не остаётся на последнем выбранном)."
+ "size": 46849639,
+ "sha256": "cffafb456b0d6cc9ec0dd27c0893be4e432773ba366b5221ea6149ef1d81f490",
+ "notes": "1.45: черепаха больше не обрезается (clipChildren=false у logoBox/header), рамка-обводка убрана; детальные замеры buildUi (row … sort/loop, ensureCards, myChoiceEntries) — ищу остаток фриза."
 }
