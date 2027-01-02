@@ -1,8 +1,8 @@
 {
- "versionCode": 35,
- "versionName": "1.34",
+ "versionCode": 36,
+ "versionName": "1.35",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 46849464,
- "sha256": "dc4415838b11c1698e936c8ee46f965a900643f82ac22f96030d75370aa4998d",
- "notes": "1.34: HUD перемотки — внизу экрана во всю ширину (отступы как у нижней панели), без рамки/обводки."
+ "size": 46849459,
+ "sha256": "40d01edd5df49ce1d9242b466e7c7e1ba853e0b016133f8acd304e88985e52bb",
+ "notes": "1.35: HUD перемотки без значков ⏪/⏩; reloadAll — одна пересборка UI после enrich и при холодном старте (меньше микрофризов при запуске)."
 }
