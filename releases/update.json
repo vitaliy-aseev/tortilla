@@ -1,8 +1,8 @@
 {
- "versionCode": 17,
- "versionName": "1.16",
+ "versionCode": 18,
+ "versionName": "1.17",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 48416769,
- "sha256": "7e55a38dae72d6a3342de202d91c9ef09605ae7617065a9f29d85ab39df4b68d",
- "notes": "1.16: повтор prefetch после закрытия PlayerActivity (activeCount был >0 в onResume после HOME)."
+ "size": 46832445,
+ "sha256": "8fdecb9dddbedc414e4c6a001f150f4d134a4cc7ba5319da32c6501c623890f4",
+ "notes": "1.17: коалесценция окна дедлайнов, R8 включён (dex 5.6→1.2 МБ), валидация и LRU-чистка кэша метаданных, округление позиции и кулдаун прогрева, mutex openStream."
 }
