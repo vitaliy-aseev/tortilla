@@ -1,8 +1,8 @@
 {
- "versionCode": 46,
- "versionName": "1.45",
+ "versionCode": 47,
+ "versionName": "1.46",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
  "size": 46849639,
- "sha256": "cffafb456b0d6cc9ec0dd27c0893be4e432773ba366b5221ea6149ef1d81f490",
- "notes": "1.45: черепаха больше не обрезается (clipChildren=false у logoBox/header), рамка-обводка убрана; детальные замеры buildUi (row … sort/loop, ensureCards, myChoiceEntries) — ищу остаток фриза."
+ "sha256": "097a178ccfad98695f9c7ae5aa12066f8ab7f09b6500062d8169e2dbddf1f578",
+ "notes": "1.46: затемнение под черепахой увеличено до 84dp (сам логотип 72dp по центру, в фокусе ×1.12 = 80.6dp — голова больше не торчит)."
 }
