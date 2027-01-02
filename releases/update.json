@@ -1,8 +1,8 @@
 {
- "versionCode": 29,
- "versionName": "1.28",
+ "versionCode": 30,
+ "versionName": "1.29",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
  "size": 46833070,
- "sha256": "c35a1dbccd03e7f7c32e81723d45209f53639f88afb9e779d94e9cbe5885e186",
- "notes": "1.28: перемотка вперёд до конца серии (>= duration−5 с) сразу включает следующую серию (switchEpisode(1)), не качает хвост."
+ "sha256": "1037e51e68c8dccc20cac14f549f7dacd68b9aa3899b26aef595c9eba65b8a86",
+ "notes": "1.29: stream-кэш перенесён из cacheDir/stream в filesDir/stream (Android больше не вычистит), LRU-подрезка до 300 МБ по фактическим блокам; старый каталог переносится rename.\n"
 }
