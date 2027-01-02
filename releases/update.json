@@ -1,8 +1,8 @@
 {
- "versionCode": 18,
- "versionName": "1.17",
+ "versionCode": 19,
+ "versionName": "1.18",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 46832445,
- "sha256": "8fdecb9dddbedc414e4c6a001f150f4d134a4cc7ba5319da32c6501c623890f4",
- "notes": "1.17: коалесценция окна дедлайнов, R8 включён (dex 5.6→1.2 МБ), валидация и LRU-чистка кэша метаданных, округление позиции и кулдаун прогрева, mutex openStream."
+ "size": 46833073,
+ "sha256": "6ec8fe5f139d8d2c47d71a48c84723994d0e52e3e8f2f8344628a9f9ec3c5e71",
+ "notes": "1.18: яркая подсветка активной черепахи (оранжевый бейдж, белая рамка, тёмный силуэт, увеличение); настройки «Кнопки в верхнем меню» и «Часы в верхнем меню»."
 }
