@@ -1,8 +1,8 @@
 {
- "versionCode": 30,
- "versionName": "1.29",
+ "versionCode": 31,
+ "versionName": "1.30",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 46833070,
- "sha256": "1037e51e68c8dccc20cac14f549f7dacd68b9aa3899b26aef595c9eba65b8a86",
- "notes": "1.29: stream-кэш перенесён из cacheDir/stream в filesDir/stream (Android больше не вычистит), LRU-подрезка до 300 МБ по фактическим блокам; старый каталог переносится rename.\n"
+ "size": 46833077,
+ "sha256": "4ebbbd9e240183494add889dc515ed9281d14e3d26cb12f366311c41b6e04ed7",
+ "notes": "1.30: при старте удаляется уже установленный APK обновления из filesDir/update (46,8 МБ) + .part; если APK новее установленной версии — остаётся."
 }
