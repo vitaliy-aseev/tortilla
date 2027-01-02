@@ -1,8 +1,8 @@
 {
- "versionCode": 16,
- "versionName": "1.15",
+ "versionCode": 17,
+ "versionName": "1.16",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 48416768,
- "sha256": "e259d53fbfd61d61995e415d362b3cab9e57bfb7ea8a86b1543d19fcc260216f",
- "notes": "1.15: битрейт-хинт для resume (waitFrom), cancelPrefetch перенесён перед ручным openStream, detach старого сервера."
+ "size": 48416769,
+ "sha256": "7e55a38dae72d6a3342de202d91c9ef09605ae7617065a9f29d85ab39df4b68d",
+ "notes": "1.16: повтор prefetch после закрытия PlayerActivity (activeCount был >0 в onResume после HOME)."
 }
