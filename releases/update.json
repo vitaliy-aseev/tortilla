@@ -1,8 +1,8 @@
 {
- "versionCode": 26,
- "versionName": "1.25",
+ "versionCode": 27,
+ "versionName": "1.26",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 46833073,
- "sha256": "92b358a7b8dc61f5e69c4259b4f53246fd527e00360b612cf462aa28d15857cc",
- "notes": "1.25: HUD перемотки в стиле нижней панели (тот же фон, время/осталось, полоса с буфером); newest extras первыми в дедлайнах; хинты битрейта в filesDir/rate (переживают чистку кэша)."
+ "size": 46833083,
+ "sha256": "ecdf2486983ce368576f6d98947091a8deb45872cbfd7507e5e39c1e0edefdb2",
+ "notes": "1.26: прогрев мета-областей файла (заголовок и cues в extras) — «Продолжить» стартует из кэша без ожидания парсинга MKV; плюс 1.25 (HUD в стиле панели, newest extras первыми, хинты в filesDir)."
 }
