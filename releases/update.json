@@ -1,8 +1,8 @@
 {
- "versionCode": 36,
- "versionName": "1.35",
+ "versionCode": 38,
+ "versionName": "1.37",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 46849459,
- "sha256": "40d01edd5df49ce1d9242b466e7c7e1ba853e0b016133f8acd304e88985e52bb",
- "notes": "1.35: HUD перемотки без значков ⏪/⏩; reloadAll — одна пересборка UI после enrich и при холодном старте (меньше микрофризов при запуске)."
+ "size": 46849460,
+ "sha256": "a07326a4fb8cef00a1b0a8f3b4c2e354bca26e7bc906fd13bcc92c809e895032",
+ "notes": "1.37: откат эксперимента с буфером mpv (cache-secs 15 / demuxer-max-bytes 32 МБ) — уменьшение ухудшало старт (8,5 с против 5,5 с)."
 }
