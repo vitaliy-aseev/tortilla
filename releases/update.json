@@ -1,8 +1,8 @@
 {
- "versionCode": 15,
- "versionName": "1.14",
+ "versionCode": 16,
+ "versionName": "1.15",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 48416769,
- "sha256": "63b53e308147320d387d1f0dadfe627471c48d7b19d45be9170d3ca5865bbb2f",
- "notes": "1.14: производительность — setTimeCritical в фоне, window-scoped sync, отмена prefetch при уходе в Detail/Player."
+ "size": 48416768,
+ "sha256": "e259d53fbfd61d61995e415d362b3cab9e57bfb7ea8a86b1543d19fcc260216f",
+ "notes": "1.15: битрейт-хинт для resume (waitFrom), cancelPrefetch перенесён перед ручным openStream, detach старого сервера."
 }
