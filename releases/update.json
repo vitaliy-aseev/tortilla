@@ -1,8 +1,8 @@
 {
- "versionCode": 27,
- "versionName": "1.26",
+ "versionCode": 28,
+ "versionName": "1.27",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 46833083,
- "sha256": "ecdf2486983ce368576f6d98947091a8deb45872cbfd7507e5e39c1e0edefdb2",
- "notes": "1.26: прогрев мета-областей файла (заголовок и cues в extras) — «Продолжить» стартует из кэша без ожидания парсинга MKV; плюс 1.25 (HUD в стиле панели, newest extras первыми, хинты в filesDir)."
+ "size": 46833074,
+ "sha256": "7831d483b0bd5ec3d236c828a0b588b2654c2fb7aaf3f732bada81a18fc6b1ce",
+ "notes": "1.27: prefetch ждёт прогрева мета-областей (заголовок/хвост в extras) — «Продолжить» должно стартовать из кэша сразу, без 5–7 с на парсинг MKV."
 }
