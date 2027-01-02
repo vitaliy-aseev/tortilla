@@ -1,8 +1,8 @@
 {
- "versionCode": 24,
- "versionName": "1.23",
+ "versionCode": 25,
+ "versionName": "1.24",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 46833076,
- "sha256": "25add31cb8950ba80ad5a0f3e8a4147ec92128dcac4d0f2af80f296d74902ae4",
- "notes": "1.23: диагностика переключения серий (play/resolve/switch/http/pause/resume/wait piece/time-pos). Исправление — после логов."
+ "size": 46833079,
+ "sha256": "29e8cf45e58635aee01eef468ed55ba2928e119e28cf6a25ccbaf9c2262838d0",
+ "notes": "1.24: фикс тупика при чтении за пределы окна: GatedInputStream просит планировщик добавить кусок вне окна (extra), иначе time-pos стоял (stall/FINISHED, have окна 14/14)."
 }
