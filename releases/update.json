@@ -1,8 +1,8 @@
 {
- "versionCode": 33,
- "versionName": "1.32",
+ "versionCode": 34,
+ "versionName": "1.33",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 46833077,
- "sha256": "62332953cc81b3f70a17cc641e7d34abf6bc6d506924ea57336b97f8884dc34a",
- "notes": "1.32: не уводит фокус из шапки в карточки (applyHomeFocus только при потере фокуса); BACK возвращает в начало ленты; reload — одна пересборка после enrich (меньше мигания)."
+ "size": 46849453,
+ "sha256": "a7ee5ccd2ea5cb102ce6894a0b12af67cad95a55fe2bc1939d4009e42671b8cf",
+ "notes": "1.33: настройки — окно «Сортировка лент» (по дате выхода торрента / по дате выхода фильма; новое поле release_date) и окно «Кнопки в верхнем меню» с отдельными переключателями Поиск/Фильтр/ТВ/Настройки (вместо «все сразу»)."
 }
