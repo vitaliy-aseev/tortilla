@@ -1,8 +1,8 @@
 {
- "versionCode": 39,
- "versionName": "1.38",
+ "versionCode": 40,
+ "versionName": "1.39",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 46849455,
- "sha256": "a5d7cdad0aa618638ced5d2f7f382c9d1e198a1503aa52d232a64f507e3876fc",
- "notes": "1.38: настройка «Декодер видео (mpv)» — mediacodec / mediacodec-copy / no (софт). Для проверки скорости старта: сменить, запустить «Продолжить», сравнить."
+ "size": 46849463,
+ "sha256": "8cab5b9c785c28c9d1ef28100c786ca6226676dd65bf1ffdae0c57fd0085aef9",
+ "notes": "1.39: настройка «Проба запуска mpv» — demuxer-mkv-probe-start-time, demuxer-lavf-probe-info, demuxer-readahead-secs=0, audio=no (диагностика). Плюс 1.38: выбор hwdec (mediacodec/mediacodec-copy/no)."
 }
