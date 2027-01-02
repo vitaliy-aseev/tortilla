@@ -1,8 +1,8 @@
 {
- "versionCode": 23,
- "versionName": "1.22",
+ "versionCode": 24,
+ "versionName": "1.23",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
  "size": 46833076,
- "sha256": "bb3d0f5a0c2bdfe103e3c27f92c3cb9c1645451d542db3801da6f86614fb2912",
- "notes": "1.22: при перемотке с пульта снова виден HUD — отдельный слой поверх, с временем и прогресс-полосой (раньше был внутри скрытого overlay). Постеры: если TMDB details по id даёт 404 — поиск по названию (Новые приключения Нильса и др.)."
+ "sha256": "25add31cb8950ba80ad5a0f3e8a4147ec92128dcac4d0f2af80f296d74902ae4",
+ "notes": "1.23: диагностика переключения серий (play/resolve/switch/http/pause/resume/wait piece/time-pos). Исправление — после логов."
 }
