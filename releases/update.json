@@ -1,8 +1,8 @@
 {
- "versionCode": 14,
- "versionName": "1.13",
+ "versionCode": 15,
+ "versionName": "1.14",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 48416766,
- "sha256": "128306262b26e477e9f75590f5c85c3bb7f45e183573220732ce07f4d250a143",
- "notes": "1.13: фикс установки обновления — MULTIPLE_TASK (старая задача packageinstaller перехватывала установку)."
+ "size": 48416769,
+ "sha256": "63b53e308147320d387d1f0dadfe627471c48d7b19d45be9170d3ca5865bbb2f",
+ "notes": "1.14: производительность — setTimeCritical в фоне, window-scoped sync, отмена prefetch при уходе в Detail/Player."
 }
