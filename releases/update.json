@@ -1,8 +1,8 @@
 {
- "versionCode": 22,
- "versionName": "1.21",
+ "versionCode": 23,
+ "versionName": "1.22",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 46833074,
- "sha256": "82052fc5d62a398b1a652d66f86ac65122330618a9da6b9f7d9f9881c9942d10",
- "notes": "1.21: после перезапуска процесса (установка обновления) с свежим lastLoad догружаются названия/постеры «Продолжить» (enrichStoreMeta); заглушка TMDB № считается пустой."
+ "size": 46833076,
+ "sha256": "bb3d0f5a0c2bdfe103e3c27f92c3cb9c1645451d542db3801da6f86614fb2912",
+ "notes": "1.22: при перемотке с пульта снова виден HUD — отдельный слой поверх, с временем и прогресс-полосой (раньше был внутри скрытого overlay). Постеры: если TMDB details по id даёт 404 — поиск по названию (Новые приключения Нильса и др.)."
 }
