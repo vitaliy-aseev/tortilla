@@ -1,8 +1,8 @@
 {
- "versionCode": 28,
- "versionName": "1.27",
+ "versionCode": 29,
+ "versionName": "1.28",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 46833074,
- "sha256": "7831d483b0bd5ec3d236c828a0b588b2654c2fb7aaf3f732bada81a18fc6b1ce",
- "notes": "1.27: prefetch ждёт прогрева мета-областей (заголовок/хвост в extras) — «Продолжить» должно стартовать из кэша сразу, без 5–7 с на парсинг MKV."
+ "size": 46833070,
+ "sha256": "c35a1dbccd03e7f7c32e81723d45209f53639f88afb9e779d94e9cbe5885e186",
+ "notes": "1.28: перемотка вперёд до конца серии (>= duration−5 с) сразу включает следующую серию (switchEpisode(1)), не качает хвост."
 }
