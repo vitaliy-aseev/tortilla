@@ -1,8 +1,8 @@
 {
- "versionCode": 32,
- "versionName": "1.31",
+ "versionCode": 33,
+ "versionName": "1.32",
  "apk": "https://vitaliy-aseev.github.io/tortilla/releases/tortilla.apk",
- "size": 46833074,
- "sha256": "59adba0012d07930a04036bf4383fd45a3baadac9980e60210ac6d40a0b573cd",
- "notes": "1.31: фокус после перестройки UI запоминается по сути карточки (ряд+tmdbId/mediaType), а не по индексу; если фокус был в шапке — возвращается туда же. Лечит сброс фокуса после обновления экрана/reload."
+ "size": 46833077,
+ "sha256": "62332953cc81b3f70a17cc641e7d34abf6bc6d506924ea57336b97f8884dc34a",
+ "notes": "1.32: не уводит фокус из шапки в карточки (applyHomeFocus только при потере фокуса); BACK возвращает в начало ленты; reload — одна пересборка после enrich (меньше мигания)."
 }
